@@ -1,35 +1,62 @@
 import { useEffect, useState } from "react";
 import AdminLayout from "../components/AdminLayout";
-import type { MenuProduct } from "../lib/menuStorage";
-import { getProductAvailability, setProductAvailability } from "../lib/productAvailability";
-import { getStoredProducts, setStoredProducts } from "../lib/menuStorage";
+import type { Product } from "../data/products";
+import { fetchMenuCatalog, getMenuCatalog, saveMenuCatalog, subscribeMenuCatalog } from "../lib/menuCatalog";
+import {
+  fetchProductAvailability,
+  getProductAvailability,
+  PRODUCT_AVAILABILITY_EVENT,
+  setProductAvailability,
+  subscribeProductAvailability,
+} from "../lib/productAvailability";
 import { ToggleLeft, ToggleRight } from "lucide-react";
 
 export default function AdminProdutos() {
   const [availability, setAvailability] = useState<Record<number, boolean>>({});
-  const [products, setProducts] = useState<MenuProduct[]>([]);
+  const [products, setProducts] = useState(() => getMenuCatalog().products);
+  const [savingProductId, setSavingProductId] = useState<number | null>(null);
 
   useEffect(() => {
     setAvailability(getProductAvailability());
-    setProducts(getStoredProducts());
+    fetchProductAvailability().then(setAvailability);
+
+    fetchMenuCatalog().then((cat) => setProducts(cat.products));
+
+    const updateProducts = () => setProducts(getMenuCatalog().products);
+    const updateAvailability = () => setAvailability(getProductAvailability());
+    const unsubscribeAvailability = subscribeProductAvailability(updateAvailability);
+    const unsubscribeCatalog = subscribeMenuCatalog((cat) => setProducts(cat.products));
+
+    window.addEventListener("storage", updateProducts);
+    window.addEventListener("storage", updateAvailability);
+    window.addEventListener("yakinhome-menu-catalog-updated", updateProducts);
+    window.addEventListener(PRODUCT_AVAILABILITY_EVENT, updateAvailability);
+
+    return () => {
+      window.removeEventListener("storage", updateProducts);
+      window.removeEventListener("storage", updateAvailability);
+      window.removeEventListener("yakinhome-menu-catalog-updated", updateProducts);
+      window.removeEventListener(PRODUCT_AVAILABILITY_EVENT, updateAvailability);
+      unsubscribeAvailability();
+      unsubscribeCatalog();
+    };
   }, []);
 
-  const saveProducts = (nextProducts: MenuProduct[]) => {
-    setProducts(nextProducts);
-    setStoredProducts(nextProducts);
-  };
+  const toggleAvailability = async (product: Product) => {
+    const isCurrentlyAvailable = availability[product.id] !== false && product.available !== false;
+    const nextState = !isCurrentlyAvailable;
 
-  const toggleAvailability = (product: MenuProduct) => {
-    const nextState = !(availability[product.id] !== false);
-    const nextAvailability = setProductAvailability(product.id, nextState);
+    setSavingProductId(product.id);
+    const nextAvailability = await setProductAvailability(product.id, nextState);
     setAvailability(nextAvailability);
-  };
 
-  const handleDragDrop = (sourceIndex: number, targetIndex: number) => {
-    const next = [...products];
-    const [moved] = next.splice(sourceIndex, 1);
-    next.splice(targetIndex, 0, moved);
-    saveProducts(next);
+    // Também atualiza no menuCatalog para sincronização perfeita em tempo real na nuvem
+    const currentCatalog = getMenuCatalog();
+    const updatedProducts = currentCatalog.products.map((p) =>
+      p.id === product.id ? { ...p, available: nextState } : p
+    );
+    await saveMenuCatalog({ ...currentCatalog, products: updatedProducts });
+    setSavingProductId(null);
   };
 
   return (
@@ -40,31 +67,26 @@ export default function AdminProdutos() {
             <div>
               <h1 className="text-white font-black text-xl tracking-tight">Estoque</h1>
               <p className="text-white/40 text-xs font-medium mt-2 max-w-2xl">
-                Arraste os produtos para reorganizar a ordem do cardápio e refletir no frontend.
+                Pause e despausa produtos individuais para mostrar aos clientes quais itens estão esgotados.
               </p>
             </div>
           </div>
         </div>
 
         <div className="grid gap-4">
-          {products.map((product, index) => {
-            const isAvailable = availability[product.id] !== false;
+          {products.map((product) => {
+            const isAvailable = availability[product.id] !== false && product.available !== false;
             return (
               <div
                 key={product.id}
-                draggable
-                onDragStart={(e) => e.dataTransfer.setData("text/plain", String(index))}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const sourceIndex = Number(e.dataTransfer.getData("text/plain"));
-                  if (sourceIndex === index) return;
-                  handleDragDrop(sourceIndex, index);
-                }}
-                className="rounded-3xl border border-white/[0.06] bg-white/5 p-4 flex flex-col md:flex-row items-center gap-4 cursor-grab"
+                className="rounded-3xl border border-white/[0.06] bg-white/5 p-4 flex flex-col md:flex-row items-center gap-4"
               >
                 <div className="w-full md:w-32 h-24 rounded-3xl overflow-hidden bg-gray-900 border border-white/[0.08] flex-shrink-0">
-                  <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
+                  <img
+                    src={product.image}
+                    alt={product.name}
+                    className="w-full h-full object-cover"
+                  />
                 </div>
 
                 <div className="flex-1 min-w-0">
@@ -80,9 +102,6 @@ export default function AdminProdutos() {
                     <span className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1 text-white/60">
                       R$ {product.price.toFixed(2)}{product.promotionalPrice ? ` • Promo: R$ ${product.promotionalPrice.toFixed(2)}` : ""}
                     </span>
-                    <span className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1 text-white/60">
-                      Categoria: {product.category}
-                    </span>
                     {!isAvailable && (
                       <span className="inline-flex items-center rounded-full bg-red-600/15 text-red-300 px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em]">
                         ESGOTADO
@@ -91,22 +110,18 @@ export default function AdminProdutos() {
                   </div>
                 </div>
 
-                <div className="flex flex-col items-end gap-3">
-                  <span className="inline-flex items-center gap-2 rounded-full bg-white/[0.06] px-3 py-1 text-white/70 text-[11px]">
-                    Arraste
-                  </span>
-                  <button
-                    onClick={() => toggleAvailability(product)}
-                    className={`inline-flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-black transition-all duration-200 ${
-                      isAvailable
-                        ? "bg-white/10 text-white border border-white/[0.08] hover:bg-white/15"
-                        : "bg-red-600/15 text-red-100 border border-red-500/20 hover:bg-red-600/10"
-                    }`}
-                  >
-                    {isAvailable ? <ToggleLeft size={16} /> : <ToggleRight size={16} />}
-                    {isAvailable ? "Pausar" : "Liberar"}
-                  </button>
-                </div>
+                <button
+                  onClick={() => toggleAvailability(product)}
+                  disabled={savingProductId === product.id}
+                  className={`inline-flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-black transition-all duration-200 ${
+                    isAvailable
+                      ? "bg-white/10 text-white border border-white/[0.08] hover:bg-white/15"
+                      : "bg-red-600/15 text-red-100 border border-red-500/20 hover:bg-red-600/10"
+                  } disabled:cursor-wait disabled:opacity-60`}
+                >
+                  {isAvailable ? <ToggleLeft size={16} /> : <ToggleRight size={16} />}
+                  {savingProductId === product.id ? "Salvando..." : isAvailable ? "Pausar" : "Liberar"}
+                </button>
               </div>
             );
           })}

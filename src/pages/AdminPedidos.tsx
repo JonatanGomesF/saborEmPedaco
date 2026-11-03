@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { supabase } from "../services/supabase";
+import { printUsbText } from "../services/usbPrinter";
 import AdminLayout from "../components/AdminLayout";
 import {
   RefreshCw,
@@ -21,7 +22,14 @@ import {
   XCircle,
 } from "lucide-react";
 
-type OrderItem = { name: string; size?: string; quantity: number; price: number };
+type OrderItem = {
+  name: string;
+  size?: string;
+  quantity: number;
+  price: number;
+  extras?: Array<{ name: string; price: number }>;
+  observation?: string;
+};
 type Order = {
   id: number;
   customer_name: string;
@@ -96,7 +104,7 @@ const speakAlert = () => {
   try {
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance("Novo pedido Sabor Em Pedaço");
+      const utterance = new SpeechSynthesisUtterance("Novo pedido Sabor da Praia Delivery");
       utterance.lang = "pt-BR";
       utterance.rate = 1.0;
       utterance.pitch = 1.1;
@@ -115,6 +123,51 @@ const STATUS_ICONS: Record<string, React.ComponentType<any>> = {
   cancelled: XCircle,
 };
 
+function money(value: number) {
+  return `R$ ${Number(value || 0).toFixed(2)}`;
+}
+
+function formatOrderReceipt(order: Order) {
+  const createdAt = order.created_at ? new Date(order.created_at) : new Date();
+  const lines = [
+    "SABOR DA PRAIA DELIVERY",
+    "NOVO PEDIDO",
+    "------------------------------",
+    `Pedido: #${order.id}`,
+    `Data: ${createdAt.toLocaleString("pt-BR")}`,
+    "",
+    `Cliente: ${order.customer_name}`,
+    `WhatsApp: ${order.customer_phone}`,
+    `Endereco: ${order.street}, ${order.number}`,
+  ];
+
+  if (order.district) lines.push(`Bairro: ${order.district}`);
+
+  lines.push("", "ITENS", "------------------------------");
+
+  (order.items ?? []).forEach((item) => {
+    lines.push(`${item.quantity}x ${item.name}${item.size ? ` (${item.size})` : ""}`);
+
+    if (item.extras?.length) {
+      item.extras.forEach((extra) => {
+        lines.push(`  + ${extra.name} ${money(extra.price)}`);
+      });
+    }
+
+    if (item.observation) lines.push(`  Obs: ${item.observation}`);
+    lines.push(`  Subtotal: ${money(item.price * item.quantity)}`, "");
+  });
+
+  lines.push("------------------------------");
+  lines.push(`Pagamento: ${order.payment_method}`);
+  if (order.change_for) lines.push(`Troco para: ${money(order.change_for)}`);
+  if (order.notes) lines.push(`Obs gerais: ${order.notes}`);
+  lines.push(`TOTAL: ${money(order.total)}`);
+  lines.push("------------------------------", "");
+
+  return lines.join("\n");
+}
+
 export default function AdminPedidos() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -123,18 +176,51 @@ export default function AdminPedidos() {
   const [selected, setSelected] = useState<Order | null>(null);
   const [updating, setUpdating] = useState<number | null>(null);
   const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
+  const printedOrderIdsRef = useRef<Set<number>>(new Set());
+  const hasLoadedInitialOrdersRef = useRef(false);
 
-  const load = async () => {
+  const notifyNewOrder = (order: Order) => {
+    if (printedOrderIdsRef.current.has(order.id)) return;
+
+    printedOrderIdsRef.current.add(order.id);
+    playBeep();
+    speakAlert();
+    printUsbText(formatOrderReceipt(order)).catch((error) => {
+      console.error("Erro ao imprimir pedido:", error);
+    });
+  };
+
+  const load = async (options?: { notifyNewOrders?: boolean }) => {
     setLoading(true);
     let q = supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(100);
     if (viewMode === "table" && filterStatus !== "all") q = q.eq("status", filterStatus);
     const { data } = await q;
-    setOrders(data ?? []);
+    const loadedOrders = data ?? [];
+    setOrders(loadedOrders);
+
+    if (!hasLoadedInitialOrdersRef.current) {
+      loadedOrders.forEach((order) => printedOrderIdsRef.current.add(order.id));
+      hasLoadedInitialOrdersRef.current = true;
+    } else if (options?.notifyNewOrders) {
+      loadedOrders
+        .filter((order) => !printedOrderIdsRef.current.has(order.id))
+        .reverse()
+        .forEach(notifyNewOrder);
+    }
+
     setLoading(false);
   };
 
   useEffect(() => {
     load();
+  }, [filterStatus, viewMode]);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      load({ notifyNewOrders: true });
+    }, 8000);
+
+    return () => window.clearInterval(interval);
   }, [filterStatus, viewMode]);
 
   useEffect(() => {
@@ -150,8 +236,7 @@ export default function AdminPedidos() {
               if (prev.some((o) => o.id === newOrder.id)) return prev;
               return [newOrder, ...prev];
             });
-            playBeep();
-            speakAlert();
+            notifyNewOrder(newOrder);
             // if the new order starts in a timed stage, schedule it
             if (STAGE_DURATIONS[newOrder.status]) scheduleAutoProgress(newOrder.id, newOrder.status);
           } else if (payload.eventType === "UPDATE") {
@@ -304,7 +389,7 @@ export default function AdminPedidos() {
             </button>
           </div>
 
-          <button onClick={load} className="p-2 rounded-xl border border-white/[0.08] text-white/40 hover:text-white hover:border-white/20 transition-all cursor-pointer">
+          <button onClick={() => load()} className="p-2 rounded-xl border border-white/[0.08] text-white/40 hover:text-white hover:border-white/20 transition-all cursor-pointer">
             <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
           </button>
         </div>

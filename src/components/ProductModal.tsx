@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
-import type { Product } from "../data/products";
-import { extras } from "../data/extras";
+import { useState, useEffect, useMemo } from "react";
+import type { Product, ProductExtra } from "../data/products";
+import { getDefaultExtrasForProduct } from "../data/extras";
 import { X, Plus, Minus, Check, ChevronRight } from "lucide-react";
 
 type Props = {
@@ -10,52 +10,37 @@ type Props = {
   onAddToCart: (product: any) => void;
 };
 
-// Map ingredients per product type
-const ingredientMap: Record<string, string[]> = {
-  frango: ["Caldo caseiro", "Frango grelhado", "Cenoura", "Batata", "Tempero especial da casa"],
-  carne: ["Caldo caseiro", "Carne bovina macia", "Cebola", "Cenoura", "Batata", "Tempero especial da casa"],
-  camarão: ["Caldo caseiro", "Camarão selecionado", "Cenoura", "Batata", "Tempero especial da casa"],
-  camarao: ["Caldo caseiro", "Camarão selecionado", "Cenoura", "Batata", "Tempero especial da casa"],
-  misto: ["Caldo caseiro", "Carne bovina", "Frango grelhado", "Camarão", "Cenoura", "Batata", "Tempero especial da casa"],
-  especial: ["Caldo caseiro", "Carne bovina", "Frango", "Camarão", "Cebola", "Cenoura", "Batata", "Tempero especial da casa"],
-  vegetariano: ["Caldo caseiro", "Brócolis", "Cenoura", "Batata", "Pimentão", "Tempero shoyu especial"],
-  // Sushi / Hot items
-  temaky: ["Arroz japonês", "Alga nori", "Recheio (salmão/atum/seleção)", "Cebolinha", "Molho especial"],
-  "hot temaky": ["Arroz japonês", "Alga nori", "Recheio quente", "Cebolinha", "Molho especial"],
-  "hot roll": ["Arroz japonês", "Nori", "Recheio cremoso (cream cheese/salmão)", "Empanado e frito", "Molho tarê"],
-  hotroll: ["Arroz japonês", "Nori", "Recheio cremoso (cream cheese/salmão)", "Empanado e frito", "Molho tarê"],
-  filadelfia: ["Arroz japonês", "Nori", "Cream cheese", "Salmão", "Cebolinha"],
-  filadélfia: ["Arroz japonês", "Nori", "Cream cheese", "Salmão", "Cebolinha"],
-};
-
-function getIngredients(name: string): string[] {
-  const lower = name.toLowerCase();
-  for (const key of Object.keys(ingredientMap)) {
-    if (lower.includes(key)) return ingredientMap[key];
-  }
-  return ["Caldo caseiro", "Ingredientes frescos", "Molho especial da casa"];
-}
-
 export default function ProductModal({ open, product, onClose, onAddToCart }: Props) {
   const [quantity, setQuantity] = useState(1);
   const [observation, setObservation] = useState("");
-  const [selectedExtras, setSelectedExtras] = useState<number[]>([]);
+  const [selectedExtras, setSelectedExtras] = useState<(string | number)[]>([]);
   const [activeExtraCategory, setActiveExtraCategory] = useState("Adicionais");
   const [visible, setVisible] = useState(false);
 
+  const productExtras: ProductExtra[] = useMemo(() => {
+    if (!product) return [];
+    if (product.extras !== undefined) {
+      return product.extras.filter((e) => e.available !== false);
+    }
+    return getDefaultExtrasForProduct(product.name).filter((e) => e.available !== false);
+  }, [product]);
+
+  const extraCategories = useMemo(() => {
+    return Array.from(new Set(productExtras.map((e) => e.category?.trim() || "Adicionais")));
+  }, [productExtras]);
+
   useEffect(() => {
-    if (open) {
+    if (open && product) {
       setQuantity(1);
       setObservation("");
       setSelectedExtras([]);
-      // choose sensible default extras category depending on product type
-      const lowerName = product?.name?.toLowerCase() ?? "";
-      const isSushi = /hot|temaky|filad/i.test(lowerName);
-      const allCategories = Array.from(new Set(extras.map((e) => e.category)));
-      const allowedCategories = isSushi
-        ? allCategories.filter((c) => c.toLowerCase() === "sushi")
-        : allCategories;
-      setActiveExtraCategory(allowedCategories[0] ?? "Adicionais");
+
+      const initialExtras = product.extras !== undefined
+        ? product.extras.filter((e) => e.available !== false)
+        : getDefaultExtrasForProduct(product.name).filter((e) => e.available !== false);
+
+      const cats = Array.from(new Set(initialExtras.map((e) => e.category?.trim() || "Adicionais")));
+      setActiveExtraCategory(cats[0] ?? "Adicionais");
       // Small delay so CSS transition plays
       requestAnimationFrame(() => setVisible(true));
     } else {
@@ -65,7 +50,7 @@ export default function ProductModal({ open, product, onClose, onAddToCart }: Pr
 
   if (!open || !product) return null;
 
-  function toggleExtra(id: number) {
+  function toggleExtra(id: string | number) {
     setSelectedExtras((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
@@ -73,9 +58,9 @@ export default function ProductModal({ open, product, onClose, onAddToCart }: Pr
 
   const isAvailable = product.available !== false;
 
-  const extrasPrice = extras
+  const extrasPrice = productExtras
     .filter((e) => selectedExtras.includes(e.id))
-    .reduce((t, e) => t + e.price, 0);
+    .reduce((t, e) => t + Number(e.price || 0), 0);
 
   const basePrice = product.promotionalPrice ?? product.price;
   const finalPrice = (basePrice + extrasPrice) * quantity;
@@ -84,10 +69,6 @@ export default function ProductModal({ open, product, onClose, onAddToCart }: Pr
     setVisible(false);
     setTimeout(onClose, 250);
   };
-
-  const ingredients = getIngredients(product.name);
-
-  
 
   return (
     <div
@@ -126,7 +107,7 @@ export default function ProductModal({ open, product, onClose, onAddToCart }: Pr
               {product.size}
             </span>
             {product.promotionActive && (
-              <span className="bg-[#facc15] text-black text-[10px] font-black px-3 py-1 rounded-full">
+              <span className="bg-primary text-white text-[10px] font-black px-3 py-1 rounded-full shadow-md">
                 PROMOÇÃO
               </span>
             )}
@@ -144,7 +125,7 @@ export default function ProductModal({ open, product, onClose, onAddToCart }: Pr
                 {product.promotionActive ? (
                   <>
                     <p className="text-xs text-gray-400 line-through">R$ {product.price.toFixed(2)}</p>
-                    <p className="text-lg font-black text-[#c0261a]">R$ {product.promotionalPrice?.toFixed(2)}</p>
+                    <p className="text-lg font-black text-primary">R$ {product.promotionalPrice?.toFixed(2)}</p>
                   </>
                 ) : (
                   <p className="text-lg font-black text-gray-900">R$ {product.price.toFixed(2)}</p>
@@ -159,99 +140,76 @@ export default function ProductModal({ open, product, onClose, onAddToCart }: Pr
             )}
           </div>
 
-          {/* ── Ingredients section ── */}
-          <div className="px-6 py-4 border-b border-gray-100">
-            <h3 className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] mb-3">
-              Ingredientes
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              {ingredients.map((ing, i) => (
-                <span
-                  key={i}
-                  className="inline-flex items-center gap-1.5 bg-gray-50 border border-gray-200 text-gray-600 text-[11px] font-semibold px-3 py-1.5 rounded-full"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#c0261a] flex-shrink-0" />
-                  {ing}
-                </span>
-              ))}
-            </div>
-          </div>
-
           {/* ── Extras section ── */}
-          <div className="px-6 py-4 border-b border-gray-100">
-            <div className="flex items-center justify-between mb-3 gap-3">
-              <h3 className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em]">
-                Adicionais
-              </h3>
-              <span className="text-[10px] text-gray-400 font-semibold">Opcional</span>
-            </div>
+          {productExtras.length > 0 && (
+            <div className="px-6 py-4 border-b border-gray-100">
+              <div className="flex items-center justify-between mb-3 gap-3">
+                <h3 className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em]">
+                  Adicionais
+                </h3>
+                <span className="text-[10px] text-gray-400 font-semibold">Opcional</span>
+              </div>
 
-            <div className="flex flex-wrap gap-2 mb-4">
-              {(() => {
-                const lowerName = product?.name?.toLowerCase() ?? "";
-                const isSushi = /hot|temaky|filad/i.test(lowerName);
-                const categories = Array.from(new Set(extras.map((extra) => extra.category)));
-                const visibleCategories = isSushi
-                  ? categories.filter((c) => c.toLowerCase() === "sushi")
-                  : categories;
-
-                return visibleCategories.map((category) => (
-                  <button
-                    key={category}
-                    onClick={() => setActiveExtraCategory(category)}
-                    className={`px-3 py-2 rounded-full text-[12px] font-semibold transition-all ${activeExtraCategory === category
-                        ? "bg-[#c0261a] text-white"
-                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+              {extraCategories.length > 1 && (
+                <div className="flex flex-wrap gap-2 mb-4">
+                  {extraCategories.map((category) => (
+                    <button
+                      key={category}
+                      type="button"
+                      onClick={() => setActiveExtraCategory(category)}
+                      className={`px-3 py-2 rounded-full text-[12px] font-semibold transition-all cursor-pointer ${
+                        activeExtraCategory === category
+                          ? "bg-primary text-white shadow-md shadow-orange-950/20"
+                          : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                       }`}
-                  >
-                    {category}
-                  </button>
-                ));
-              })()}
-            </div>
-
-            <div className="space-y-2">
-              {extras
-                .filter((extra) => {
-                  // only show extras that match the active category and are allowed for this product
-                  const lowerName = product?.name?.toLowerCase() ?? "";
-                  const isSushi = /hot|temaky|filad/i.test(lowerName);
-                  if (isSushi) {
-                    // For Hot items show only Tarê and Shoyu
-                    const n = extra.name.toLowerCase();
-                    return n.includes("tar") || n.includes("shoyu");
-                  }
-                  if (extra.category.toLowerCase() !== activeExtraCategory.toLowerCase()) return false;
-                  return extra.category === activeExtraCategory;
-                })
-                .map((extra) => {
-                  const isChecked = selectedExtras.includes(extra.id);
-                  return (
-                    <label
-                      key={extra.id}
-                      onClick={() => toggleExtra(extra.id)}
-                      className={`flex items-center justify-between rounded-xl p-3.5 cursor-pointer select-none transition-all duration-200 border ${isChecked
-                          ? "border-[#c0261a] bg-red-50/60"
-                          : "border-gray-100 bg-gray-50/50 hover:border-gray-200"
-                        }`}
                     >
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`w-5 h-5 rounded-md flex items-center justify-center transition-all duration-200 shrink-0 ${isChecked ? "bg-[#c0261a]" : "border border-gray-300 bg-white"
+                      {category}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="space-y-2">
+                {productExtras
+                  .filter((extra) => {
+                    if (extraCategories.length <= 1) return true;
+                    return (extra.category?.trim() || "Adicionais") === activeExtraCategory;
+                  })
+                  .map((extra) => {
+                    const isChecked = selectedExtras.includes(extra.id);
+                    return (
+                      <label
+                        key={extra.id}
+                        onClick={() => toggleExtra(extra.id)}
+                        className={`flex items-center justify-between rounded-xl p-3.5 cursor-pointer select-none transition-all duration-200 border ${
+                          isChecked
+                            ? "border-primary bg-orange-50/60"
+                            : "border-gray-100 bg-gray-50/50 hover:border-gray-200"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={`w-5 h-5 rounded-md flex items-center justify-center transition-all duration-200 shrink-0 ${
+                              isChecked ? "bg-primary" : "border border-gray-300 bg-white"
                             }`}
-                        >
-                          {isChecked && <Check size={12} className="text-white stroke-3" />}
+                          >
+                            {isChecked && <Check size={12} className="text-white stroke-3" />}
+                          </div>
+                          <span className="text-[13px] font-semibold text-gray-700">{extra.name}</span>
                         </div>
-                        <span className="text-[13px] font-semibold text-gray-700">{extra.name}</span>
-                      </div>
-                      <span className={`text-[12px] font-bold ${extra.price > 0 ? "text-green-600" : "text-gray-400"}`}>
-                        {extra.price > 0 ? `+ R$ ${extra.price.toFixed(2)}` : "Grátis"}
-                      </span>
-                    </label>
-                  );
-                })}
+                        <span
+                          className={`text-[12px] font-bold ${
+                            Number(extra.price) > 0 ? "text-green-600" : "text-gray-400"
+                          }`}
+                        >
+                          {Number(extra.price) > 0 ? `+ R$ ${Number(extra.price).toFixed(2)}` : "Grátis"}
+                        </span>
+                      </label>
+                    );
+                  })}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* ── Observation ── */}
           <div className="px-6 py-4">
@@ -262,7 +220,7 @@ export default function ProductModal({ open, product, onClose, onAddToCart }: Pr
               value={observation}
               onChange={(e) => setObservation(e.target.value)}
               placeholder="Ex: sem cebola, pouco molho, bem temperado..."
-              className="w-full border border-gray-200 bg-gray-50 rounded-xl p-3 text-[13px] outline-none focus:border-[#facc15] focus:ring-2 focus:ring-[#facc15]/10 placeholder-gray-400 transition-all duration-200 resize-none"
+              className="w-full border border-gray-200 bg-gray-50 rounded-xl p-3 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 placeholder-gray-400 transition-all duration-200 resize-none"
               rows={2}
             />
           </div>
@@ -284,7 +242,7 @@ export default function ProductModal({ open, product, onClose, onAddToCart }: Pr
             </span>
             <button
               onClick={() => setQuantity(quantity + 1)}
-              className="w-8 h-8 rounded-lg bg-[#facc15] hover:bg-[#eab308] flex items-center justify-center transition-all duration-200 text-black cursor-pointer active:scale-90"
+              className="w-8 h-8 rounded-lg bg-primary hover:bg-primary-hover flex items-center justify-center transition-all duration-200 text-white cursor-pointer active:scale-90"
             >
               <Plus size={14} />
             </button>
@@ -293,6 +251,7 @@ export default function ProductModal({ open, product, onClose, onAddToCart }: Pr
           {/* Add to cart button */}
           <button
             onClick={() => {
+              if (!isAvailable) return;
               window.dispatchEvent(
                 new CustomEvent("add-to-cart-animation", {
                   detail: { x: window.innerWidth / 2, y: window.innerHeight - 80, image: product.image },
@@ -302,19 +261,26 @@ export default function ProductModal({ open, product, onClose, onAddToCart }: Pr
                 ...product,
                 quantity,
                 observation,
-                extras: extras.filter((e) => selectedExtras.includes(e.id)),
+                extras: productExtras.filter((e) => selectedExtras.includes(e.id)),
                 price: basePrice + extrasPrice,
               });
               handleClose();
             }}
-            className="flex-1 bg-[#facc15] hover:bg-[#eab308] text-black py-3.5 px-5 rounded-xl font-black text-sm flex items-center justify-between shadow-lg shadow-black/20 transition-all duration-300 hover:-translate-y-0.5 active:scale-98 cursor-pointer group"
+            disabled={!isAvailable}
+            className={`flex-1 py-3.5 px-5 rounded-xl font-black text-sm flex items-center justify-between transition-all duration-300 ${
+              isAvailable
+                ? "bg-primary hover:bg-primary-hover text-white shadow-lg shadow-orange-950/10 hover:shadow-orange-950/25 hover:-translate-y-0.5 active:scale-98 cursor-pointer group"
+                : "bg-gray-300 text-gray-500 cursor-not-allowed"
+            }`}
           >
-            <span>Adicionar ao carrinho</span>
-            <span className="flex items-center gap-1.5">
-              <span className="opacity-60 text-xs">•</span>
-              <span>R$ {finalPrice.toFixed(2)}</span>
-              <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform duration-200" />
-            </span>
+            <span>{isAvailable ? "Adicionar ao carrinho" : "Item pausado no momento"}</span>
+            {isAvailable && (
+              <span className="flex items-center gap-1.5">
+                <span className="opacity-60 text-xs">•</span>
+                <span>R$ {finalPrice.toFixed(2)}</span>
+                <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform duration-200" />
+              </span>
+            )}
           </button>
         </div>
       </div>

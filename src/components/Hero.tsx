@@ -1,157 +1,90 @@
-import { UtensilsCrossed, Leaf, Bike } from "lucide-react";
+import { UtensilsCrossed, Leaf, Motorbike, MessageCircle } from "lucide-react";
+import { useTheme } from "../context/ThemeContext";
+import logoImg from "../assets/logo.png";
+import { smoothScrollTo } from "../lib/smoothScroll";
 
 export default function Hero() {
+  const { settings } = useTheme();
+
   const scrollToMenu = () => {
-    const section = document.getElementById("cardapio");
-    if (section) section.scrollIntoView({ behavior: "smooth" });
+    smoothScrollTo("cardapio", { duration: 1200, offset: -70 });
   };
 
-
-
   return (
-    <section
-      className="relative bg-[#090909] overflow-hidden font-sans-montserrat select-none"
-      style={{ minHeight: "100svh" }}
-    >
-      {/* ── Linha topo ── */}
-      <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-[#facc15] to-transparent z-20" />
-
-      {/* ── Fundo: gradiente radial vivo ── */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_55%_at_50%_65%,rgba(250,204,21,0.30)_0%,transparent_70%)]" />
-      {/* Vignette escura nas bordas */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_100%_100%_at_50%_50%,transparent_50%,rgba(0,0,0,0.7)_100%)]" />
-      {/* Textura de ruído sutil */}
+    <section className="relative w-full bg-white select-none overflow-hidden font-sans-montserrat">
+      {/* Linha de topo tropical */}
       <div
-        className="absolute inset-0 opacity-[0.025] pointer-events-none"
+        className="w-full h-[3px]"
         style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,
-          backgroundSize: "200px 200px",
+          background: "linear-gradient(to right, #00A8E8, #FF7A00, #FFB703, #FF7A00, #00A8E8)",
         }}
       />
 
-      {/* ── Kanji decorativos ── */}
-      <div
-        className="absolute left-6 top-1/2 -translate-y-1/2 font-black pointer-events-none hidden xl:block z-0"
-        style={{
-          fontSize: "7rem",
-          writingMode: "vertical-rl",
-          lineHeight: 1,
-          letterSpacing: "0.1em",
-          color: "rgba(255,255,255,0.03)",
-        }}
-      >
-        焼きそば
-      </div>
-      <div
-        className="absolute right-6 top-1/2 -translate-y-1/2 font-black pointer-events-none hidden xl:block z-0"
-        style={{
-          fontSize: "7rem",
-          writingMode: "vertical-rl",
-          lineHeight: 1,
-          letterSpacing: "0.1em",
-          color: "rgba(255,255,255,0.03)",
-        }}
-      >
-        家の味
-      </div>
-
-      {/* ── Conteúdo principal ── */}
-      <div
-        className="relative z-10 flex flex-col items-center justify-center text-center px-6"
-        style={{ minHeight: "100svh", paddingTop: "88px", paddingBottom: "28px" }}
-      >
-
-        {/* Badge topo */}
-        <div className="inline-flex items-center gap-2 bg-white/[0.05] border border-white/[0.10] rounded-full px-4 py-1.5 mb-5 backdrop-blur-sm">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#facc15] animate-pulse" />
-          <span className="text-white/50 text-[10px] font-bold tracking-[0.35em] uppercase">
-            Sabor Em Pedaço
-          </span>
+      {/* ── BANNER TELA INTEIRA (ESQUERDA À DIREITA - FUNDO BRANCO) ── */}
+      <div className="relative w-full bg-white flex items-center justify-center overflow-hidden">
+        {/* Imagem em tela inteira sem bordas ou caixas */}
+        <div className="w-full relative flex items-center justify-center bg-white">
+          <img
+            src={logoImg}
+            alt={settings.heroTitle}
+            className="w-full h-auto max-h-[55vh] sm:max-h-[65vh] md:max-h-[75vh] lg:max-h-[82vh] object-contain sm:object-cover md:object-contain object-center transition-all duration-300"
+            style={{
+              maxHeight: "clamp(300px, 75vh, 850px)",
+            }}
+          />
         </div>
+      </div>
 
+      {/* ── SEÇÃO DE AÇÃO & APRESENTAÇÃO (DESKTOP & MOBILE) ── */}
+      <div className="relative w-full max-w-5xl mx-auto px-4 sm:px-6 pb-12 pt-2 text-center flex flex-col items-center">
+        
         {/* Tagline */}
-        <p
-          className="text-white/50 text-[16px] md:text-[18px] leading-snug mb-3"
-          style={{ fontFamily: "'Playfair Display', Georgia, serif", fontStyle: "italic" }}
-        >
-          Sabor que você sente,{" "}
-          <span className="text-[#facc15] font-bold">como em casa!</span>
+        <p className="text-sm sm:text-base md:text-lg leading-relaxed mb-6 font-semibold max-w-2xl text-slate-700 whitespace-pre-line">
+          {settings.heroTagline}
         </p>
 
-        {/* Nome da marca */}
-        <div className="relative mb-2">
-          {/* Glow atrás do nome */}
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <div
-              className="rounded-full"
-              style={{
-                width: "500px",
-                height: "80px",
-                background: "rgba(192,38,26,0.15)",
-                filter: "blur(60px)",
-              }}
-            />
-          </div>
-          <h1
-            className="relative font-black leading-none tracking-tight"
-            style={{ fontSize: "clamp(4.5rem, 13vw, 8rem)" }}
-          >
-            <span className="text-white" style={{ textShadow: "0 4px 40px rgba(0,0,0,0.95)" }}>
-              Sabor
-            </span>
-            <span
-              className="text-[#facc15]"
-              style={{ textShadow: "0 4px 44px rgba(250,204,21,0.7)" }}
-            >
-              Em Pedaço
-            </span>
-          </h1>
-        </div>
-
-        {/* Separador */}
-        <div className="flex items-center gap-3 mb-6">
-          <div className="h-px w-16 bg-gradient-to-r from-transparent to-[#facc15]/50" />
-          <span className="text-[#facc15]/80 text-[9px] font-black tracking-[0.5em] uppercase">
-            Caldos Artesanais
-          </span>
-          <div className="h-px w-16 bg-gradient-to-l from-transparent to-[#facc15]/50" />
-        </div>
-
-        {/* ── CTAs ── */}
-        <div className="flex flex-col sm:flex-row items-center gap-3 mb-10">
+        {/* Botões de Ação (CTAs) */}
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 w-full sm:w-auto mb-10">
           <button
             onClick={scrollToMenu}
-            className="group relative px-10 py-3.5 bg-[#facc15] hover:bg-[#eab308] text-black font-black text-[11px] tracking-[0.3em] uppercase rounded-full shadow-lg shadow-black/30 hover:shadow-black/40 transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer overflow-hidden"
+            className="group relative w-full sm:w-auto px-8 sm:px-12 py-3.5 sm:py-4 bg-gradient-to-r from-[#FF7A00] to-[#FF9E00] hover:from-[#E05A00] hover:to-[#FF7A00] text-white font-black text-xs sm:text-sm tracking-[0.2em] uppercase rounded-full shadow-lg shadow-orange-600/30 hover:shadow-orange-600/50 transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer overflow-hidden"
           >
-            <span className="relative z-10">Ver Cardápio</span>
-            <span className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/12 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
+            <span className="relative z-10">{settings.heroButtonText}</span>
+            <span className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/25 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
           </button>
 
           <a
-            href="https://wa.me/+5511947270037"
+            href={settings.heroWhatsappLink}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-10 py-3.5 border border-white/15 hover:border-white/40 text-white/60 hover:text-white font-bold text-[11px] tracking-[0.25em] uppercase rounded-full transition-all duration-300 hover:scale-105 backdrop-blur-sm cursor-pointer"
+            className="inline-flex items-center justify-center gap-2.5 w-full sm:w-auto px-8 sm:px-12 py-3.5 sm:py-4 bg-white hover:bg-slate-50 text-[#0C2340] hover:text-[#FF7A00] font-black text-xs sm:text-sm tracking-[0.18em] uppercase rounded-full border-2 border-orange-500/30 hover:border-orange-500 transition-all duration-300 hover:scale-105 shadow-md cursor-pointer"
           >
-            <Bike size={14} />
-            Pedir Agora
+            <MessageCircle size={18} className="text-green-600" />
+            {settings.heroButtonWhatsappText}
           </a>
         </div>
 
-        {/* ── Diferenciais ── */}
-        <div className="w-full max-w-xl border-t border-white/[0.07] pt-7">
-          <div className="grid grid-cols-3 gap-4">
+        {/* Selos de Qualidade */}
+        <div className="w-full max-w-3xl border-t border-orange-100 pt-6">
+          <div className="grid grid-cols-3 gap-2 sm:gap-4">
             {([
-              { Icon: UtensilsCrossed, label: "Feito na hora",  sub: "Chapa quente" },
-              { Icon: Leaf,            label: "100% Fresco",    sub: "Ingredientes do dia" },
-              { Icon: Bike,            label: "Entrega rápida", sub: "Quentinho até você" },
+              { Icon: UtensilsCrossed, label: "Feito na hora", sub: "Chapa & Sabor Quente" },
+              { Icon: Leaf, label: "100% Fresco", sub: "Ingredientes do dia" },
+              { Icon: Motorbike, label: "Entrega Rápida", sub: "Quentinho até Você" },
             ] as const).map(({ Icon, label, sub }, i) => (
-              <div key={i} className="flex flex-col items-center gap-2">
-                <div className="w-10 h-10 rounded-xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center">
-                  <Icon size={18} className="text-[#facc15]" />
+              <div
+                key={i}
+                className="flex flex-col items-center gap-1.5 p-2.5 sm:p-3.5 rounded-2xl bg-slate-50/80 border border-slate-100 shadow-xs hover:border-orange-200 transition-colors"
+              >
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center bg-white border border-orange-200/60 text-[#FF7A00] shadow-xs">
+                  <Icon size={18} />
                 </div>
-                <p className="text-white text-[10px] font-black uppercase tracking-wide leading-none">{label}</p>
-                <p className="text-white/25 text-[9px] font-semibold">{sub}</p>
+                <p className="text-[10px] sm:text-xs font-black uppercase tracking-wide text-[#0C2340] leading-tight text-center">
+                  {label}
+                </p>
+                <p className="text-[9px] font-semibold text-slate-400 hidden sm:block">
+                  {sub}
+                </p>
               </div>
             ))}
           </div>
@@ -159,8 +92,13 @@ export default function Hero() {
 
       </div>
 
-      {/* ── Linha vermelha rodapé ── */}
-      <div className="absolute bottom-0 left-0 w-full h-[2px] bg-gradient-to-r from-[#facc15] via-[#fde047] to-[#facc15] z-20" />
+      {/* Linha divisória inferior */}
+      <div
+        className="w-full h-[2px]"
+        style={{
+          background: "linear-gradient(to right, #FF7A00, #00A8E8, #FF7A00)",
+        }}
+      />
     </section>
   );
 }

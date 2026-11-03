@@ -10,9 +10,10 @@ import {
   LogOut,
   Menu,
   X,
-  ChefHat,
   MapPin,
   Printer,
+  Utensils,
+  Palette,
 } from "lucide-react";
 
 type Props = { children: React.ReactNode };
@@ -20,12 +21,13 @@ type Props = { children: React.ReactNode };
 const navItems = [
   { to: "/admin",           label: "Dashboard",  Icon: LayoutDashboard },
   { to: "/admin/pedidos",   label: "Pedidos",     Icon: ShoppingBag     },
+  { to: "/admin/cardapio",  label: "Cardapio",    Icon: Utensils        },
   { to: "/admin/clientes",  label: "Clientes",    Icon: Users           },
   { to: "/admin/promocoes", label: "Promoções",   Icon: Tag             },
   { to: "/admin/estoque",   label: "Estoque",     Icon: Package         },
-  { to: "/admin/cardapio",  label: "Cardápio",    Icon: ChefHat         },
   { to: "/admin/localidade", label: "Localidade", Icon: MapPin          },
   { to: "/admin/impressora", label: "Impressora", Icon: Printer         },
+  { to: "/admin/aparencia",  label: "Aparência",  Icon: Palette         },
 ];
 
 export default function AdminLayout({ children }: Props) {
@@ -40,13 +42,16 @@ export default function AdminLayout({ children }: Props) {
   const NavContent = () => (
     <>
       {/* Logo */}
-      <div className="flex items-center gap-2.5 px-6 py-5 border-b border-white/[0.06]">
-        <div className="w-8 h-8 rounded-lg bg-[#c0261a] flex items-center justify-center flex-shrink-0">
-          <ChefHat size={16} className="text-white" />
+      <div className="flex items-center gap-3 px-6 py-5 border-b border-white/[0.06]">
+        <div className="w-10 h-10 rounded-xl bg-white p-0.5 flex items-center justify-center flex-shrink-0 shadow-md shadow-orange-950/30 border border-orange-500/30">
+          <img src="/logo.png" alt="Sabor da Praia" className="w-full h-full object-contain rounded-lg" />
         </div>
         <div>
           <span className="text-white font-black text-sm tracking-tight">Sabor</span>
-          <span className="text-[#c0261a] font-black text-sm tracking-tight">Em Pedaço</span>
+          <span className="text-[#FF7A00] font-black text-sm tracking-tight ml-1">da Praia</span>
+          <div className="text-[#FFB703] text-[9px] font-black tracking-[0.2em] uppercase leading-none mt-0.5">
+            Painel Admin
+          </div>
         </div>
       </div>
 
@@ -61,7 +66,7 @@ export default function AdminLayout({ children }: Props) {
             className={({ isActive }) =>
               `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 group ${
                 isActive
-                  ? "bg-[#facc15] text-black shadow-lg shadow-black/20"
+                  ? "bg-primary text-white shadow-lg shadow-orange-950/40"
                   : "text-white/50 hover:text-white hover:bg-white/[0.07]"
               }`
             }
@@ -80,7 +85,7 @@ export default function AdminLayout({ children }: Props) {
       <div className="px-3 py-4 border-t border-white/[0.06]">
         <button
           onClick={logout}
-          className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-semibold text-white/40 hover:text-[#facc15] hover:bg-[#facc15]/10 transition-all duration-200 cursor-pointer"
+          className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-semibold text-white/40 hover:text-red-400 hover:bg-red-500/10 transition-all duration-200 cursor-pointer"
         >
           <LogOut size={17} />
           Sair
@@ -131,9 +136,10 @@ export default function AdminLayout({ children }: Props) {
           >
             <Menu size={20} />
           </button>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
+            <img src="/logo.png" alt="Sabor da Praia" className="w-7 h-7 object-contain rounded-md bg-white p-0.5" />
             <span className="text-white font-black text-sm">Sabor</span>
-            <span className="text-[#facc15] font-black text-sm">Em Pedaço</span>
+            <span className="text-[#FF7A00] font-black text-sm">da Praia</span>
           </div>
           <div className="w-5" />
         </header>

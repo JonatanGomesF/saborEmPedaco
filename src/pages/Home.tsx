@@ -1,4 +1,3 @@
-
 import Hero from "../components/Hero";
 import { useEffect, useMemo, useState } from "react";
 import ProductCard from "../components/ProductCard";
@@ -6,45 +5,106 @@ import PromotionBanner from "../components/PromotionBanner";
 import ProductModal from "../components/ProductModal";
 import { useCart } from "../context/CartContext";
 import { usePromotions } from "../hooks/usePromotions";
-import { getProductAvailability } from "../lib/productAvailability";
-import { getStoredCategories, getStoredProducts, type MenuProduct } from "../lib/menuStorage";
-import { Phone, Clock, MapPin } from "lucide-react";
+import {
+  fetchProductAvailability,
+  getProductAvailability,
+  PRODUCT_AVAILABILITY_EVENT,
+  subscribeProductAvailability,
+} from "../lib/productAvailability";
+import { fetchMenuCatalog, getMenuCatalog, subscribeMenuCatalog } from "../lib/menuCatalog";
+import type { Product } from "../data/products";
+import { Phone, Clock, MapPin, Sparkles, MessageCircle, ChevronUp, ShieldCheck, Heart, Navigation, ExternalLink, PauseCircle } from "lucide-react";
+import { useTheme } from "../context/ThemeContext";
+import logoImg from "../assets/logo.png";
+import { smoothScrollTo } from "../lib/smoothScroll";
 
-// Local Caldo Assets for the About Us Row
-import costelaImg from "../assets/costela.jpeg";
-import mandioquinhaImg from "../assets/mandioquinha.jpeg";
-import quengaImg from "../assets/quenga.jpeg";
-import verdeImg from "../assets/verde.jpeg";
-import heroBg from "../assets/costela.jpeg";
+// Assets locais
+import espetinhoImg from "../assets/espetinho.jpg";
+import parmegianaImg from "../assets/parmegiana.jpg";
+import yakisobaImg from "../assets/yakisoba.jpg";
+import marmitaImg from "../assets/marmita.jpg";
+import heroBg from "../assets/hero.png";
 
 export default function Home() {
   const { addToCart } = useCart();
   const promotions = usePromotions();
-  const [categories, setCategories] = useState<string[]>([]);
-  const [products, setProducts] = useState<MenuProduct[]>([]);
-  const [selectedProduct, setSelectedProduct] = useState<MenuProduct | null>(null);
+  const { settings } = useTheme();
+  
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [catalog, setCatalog] = useState(() => getMenuCatalog());
+  const [availability, setAvailability] = useState(() => getProductAvailability());
   const [modalOpen, setModalOpen] = useState(false);
-  const [activeCategory, setActiveCategory] = useState<string>("");
+
+  const availableProducts = useMemo(() => {
+    return catalog.products.map((product) => {
+      const category = catalog.categories.find((c) => c.id === product.categoryId);
+      const categoryAvailable = category?.available !== false;
+      const productAvailable = product.available !== false && availability[product.id] !== false;
+      return {
+        ...product,
+        available: categoryAvailable && productAvailable,
+      };
+    });
+  }, [catalog.products, catalog.categories, availability]);
+
+  const liveSelectedProduct = useMemo(() => {
+    if (!selectedProduct) return null;
+    return availableProducts.find((p) => p.id === selectedProduct.id) ?? selectedProduct;
+  }, [selectedProduct, availableProducts]);
 
   useEffect(() => {
-    const storedCategories = getStoredCategories();
-    const storedProducts = getStoredProducts();
-    setCategories(storedCategories.map((category) => category.name));
-    setProducts(storedProducts);
-    setActiveCategory(storedCategories[0]?.name ?? "");
-  }, []);
+    const updateCatalog = () => setCatalog(getMenuCatalog());
+    const updateAvailability = () => setAvailability(getProductAvailability());
+    const unsubscribeAvailability = subscribeProductAvailability(updateAvailability);
+    const unsubscribeCatalog = subscribeMenuCatalog((latest) => {
+      setCatalog(latest);
+    });
 
-  const availability = getProductAvailability();
-  const categoryProducts = useMemo(
-    () =>
-      products
-        .map((product) => ({
-          ...product,
-          available: availability[product.id] !== false,
-        }))
-        .filter((product) => product.category === activeCategory),
-    [products, availability, activeCategory]
-  );
+    // Busca o cardápio atualizado e estoque do Supabase
+    fetchMenuCatalog().then((latest) => setCatalog(latest));
+    fetchProductAvailability().then(setAvailability);
+
+    // Heartbeat inteligente a cada 3.5 segundos para garantir atualização em tempo real
+    // em qualquer dispositivo ou aba, mesmo se houver oscilação de rede
+    const heartbeat = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetchMenuCatalog().then((latest) => {
+        setCatalog((prev) => {
+          if (JSON.stringify(prev) !== JSON.stringify(latest)) {
+            return latest;
+          }
+          return prev;
+        });
+      });
+      fetchProductAvailability().then(setAvailability);
+    }, 3500);
+
+    const handleFocusSync = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        fetchMenuCatalog().then((latest) => setCatalog(latest));
+        fetchProductAvailability().then(setAvailability);
+      }
+    };
+
+    window.addEventListener("focus", handleFocusSync);
+    document.addEventListener("visibilitychange", handleFocusSync);
+    window.addEventListener("storage", updateCatalog);
+    window.addEventListener("storage", updateAvailability);
+    window.addEventListener("yakinhome-menu-catalog-updated", updateCatalog);
+    window.addEventListener(PRODUCT_AVAILABILITY_EVENT, updateAvailability);
+
+    return () => {
+      clearInterval(heartbeat);
+      window.removeEventListener("focus", handleFocusSync);
+      document.removeEventListener("visibilitychange", handleFocusSync);
+      window.removeEventListener("storage", updateCatalog);
+      window.removeEventListener("storage", updateAvailability);
+      window.removeEventListener("yakinhome-menu-catalog-updated", updateCatalog);
+      window.removeEventListener(PRODUCT_AVAILABILITY_EVENT, updateAvailability);
+      unsubscribeAvailability();
+      unsubscribeCatalog();
+    };
+  }, []);
 
   // Form states
   const [name, setName] = useState("");
@@ -52,12 +112,7 @@ export default function Home() {
   const [message, setMessage] = useState("");
 
   const scrollToMenu = () => {
-    const section = document.getElementById("cardapio");
-    if (section) {
-      section.scrollIntoView({
-        behavior: "smooth",
-      });
-    }
+    smoothScrollTo("cardapio", { duration: 1200, offset: -70 });
   };
 
   const handleContactSubmit = (e: React.FormEvent) => {
@@ -66,16 +121,27 @@ export default function Home() {
       alert("Por favor, preencha todos os campos do formulário.");
       return;
     }
-    // Contato via WhatsApp
-    const msg = `*Mensagem de Contato - Sabor Em Pedaço*\n\n*Nome:* ${name}\n*E-mail:* ${email}\n*Mensagem:* ${message}`;
-    window.open(`https://wa.me/+5511947270037?text=${encodeURIComponent(msg)}`, "_blank");
+
+    const phoneClean = settings.contactPhone.replace(/[^0-9]/g, "");
+    const phoneWhatsApp = phoneClean.startsWith("55") ? phoneClean : "55" + phoneClean;
+
+    const msg = `*Mensagem de Contato - ${settings.heroTitle}*\n\n*Nome:* ${name}\n*E-mail:* ${email}\n*Mensagem:* ${message}`;
+    window.open(`https://wa.me/${phoneWhatsApp}?text=${encodeURIComponent(msg)}`, "_blank");
+    
     setName("");
     setEmail("");
     setMessage("");
   };
 
+  const specialtyDishes = [
+    { name: "Espetinhos", img: (settings.aboutImages && settings.aboutImages[0]) || espetinhoImg },
+    { name: "À Parmegianas", img: (settings.aboutImages && settings.aboutImages[1]) || parmegianaImg },
+    { name: "Yakisobas", img: (settings.aboutImages && settings.aboutImages[2]) || yakisobaImg },
+    { name: "Marmitas", img: (settings.aboutImages && settings.aboutImages[3]) || marmitaImg },
+  ];
+
   return (
-    <div className="min-h-screen bg-gray-50/30 text-gray-800 font-sans-montserrat">
+    <div className="min-h-screen bg-white text-slate-800 font-sans-montserrat">
       
       {/* Hero section */}
       <section id="inicio">
@@ -83,45 +149,164 @@ export default function Home() {
         <PromotionBanner />
       </section>
 
-      {/* Seção "Sobre Nós" (Fundo Branco) */}
+      {/* Seção "Sobre Nós" */}
       <section
         id="sobre"
-        className="bg-white py-20 border-b border-gray-100"
+        className="bg-white py-20 border-b border-slate-100 relative overflow-hidden"
       >
-        <div className="max-w-4xl mx-auto px-6 text-center space-y-6">
-          <h2 className="font-serif-display text-4xl italic text-[#b52626] font-semibold">
-            Sobre Nós
+        <div className="max-w-4xl mx-auto px-6 text-center space-y-6 relative z-10">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-orange-50 border border-orange-200/80 shadow-xs">
+            <Sparkles size={14} className="text-[#FF7A00]" />
+            <span className="text-[11px] font-black uppercase tracking-[0.2em] text-[#FF7A00]">
+              Nossa História
+            </span>
+          </div>
+
+          <h2 className="text-3xl md:text-5xl font-black text-[#0C2340] tracking-tight">
+            {settings.aboutTitle}
           </h2>
 
           {/* Separador */}
-          <div className="w-12 h-[2px] bg-[#b52626] mx-auto mt-2" />
+          <div className="w-16 h-1 bg-gradient-to-r from-[#00A8E8] via-[#FF7A00] to-[#FFB703] rounded-full mx-auto" />
 
-          <p className="mt-4 text-xs md:text-sm text-gray-500 italic max-w-2xl mx-auto leading-relaxed">
-            A Sabor Em Pedaço é especializada em caldos caseiros e cremosos, feitos com ingredientes frescos e temperos selecionados. Nossos caldos garantem um sabor único e acolhedor que você vai querer repetir sempre. Peça agora e sinta o conforto de um caldo quentinho em casa!
+          <p className="mt-4 text-sm md:text-base text-slate-600 font-medium max-w-2xl mx-auto leading-relaxed whitespace-pre-line">
+            {settings.aboutText}
           </p>
 
-          {/* Badges de destaque */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-10 py-6 max-w-3xl mx-auto">
-            <div className="text-center sm:text-right flex-1">
-              <h4 className="text-xs font-black text-[#b52626] tracking-widest uppercase">A APRESENTAÇÃO</h4>
-              <p className="text-[11px] text-gray-400 mt-1">Preparado pelo nosso Chef na chapa,<br/>é algo que você precisa experimentar.</p>
-            </div>
+          {/* ── CARD DE LOCALIZAÇÃO & ATENDIMENTO (ESTILO GOOGLE MAPS) ── */}
+          <div className="w-full max-w-4xl mx-auto mt-10 p-5 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-xl text-left grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
             
-            <div className="w-12 h-12 bg-[#facc15] rounded-2xl flex items-center justify-center text-black shadow-lg shadow-black/15 flex-shrink-0">
-              <MapPin size={22} className="stroke-[2.5]" />
-            </div>
+            {/* Coluna 1: Mapa com Pin & Card do Google Maps */}
+            <a
+              href="https://maps.app.goo.gl/5JeLEy8rPsa16EqM6"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="relative block rounded-2xl overflow-hidden border border-slate-200/90 shadow-md group hover:shadow-xl transition-all duration-300 cursor-pointer bg-slate-100"
+            >
+              {/* Imagem do mapa com pin Sabor da Praia */}
+              <img
+                src="/mapa-sabor-da-praia.png"
+                alt="Mapa Sabor da Praia"
+                className="w-full h-64 sm:h-72 object-cover group-hover:scale-105 transition-transform duration-500"
+              />
 
-            <div className="text-center sm:text-left flex-1">
-              <h4 className="text-xs font-black text-[#b52626] tracking-widest uppercase">NOSSO ORGULHO</h4>
-              <p className="text-[11px] text-gray-400 mt-1">Servimos caldos frescos e saborosos, preparados com carinho<br/>para você se aquecer a cada colherada.</p>
+              {/* Card Flutuante Superior Esquerdo estilo Google Maps */}
+              <div className="absolute top-3 left-3 bg-white/95 backdrop-blur-md px-3.5 py-2.5 rounded-xl shadow-lg border border-slate-200/80 max-w-[210px] sm:max-w-[230px] flex items-start gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-orange-50 border border-orange-200 flex items-center justify-center flex-shrink-0 text-[#FF7A00]">
+                  <MapPin size={18} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h4 className="font-black text-xs text-[#0C2340] leading-tight truncate">
+                    Sabor da Praia
+                  </h4>
+                  <p className="text-[10px] text-slate-500 truncate mt-0.5">
+                    Mongaguá — SP, Brasil
+                  </p>
+                  <span className="inline-flex items-center gap-1 text-[9px] font-bold text-[#FF7A00] mt-1 hover:underline">
+                    <span>Ver no Maps</span>
+                    <ExternalLink size={10} />
+                  </span>
+                </div>
+              </div>
+
+              {/* Botão flutuante inferior no mapa */}
+              <div className="absolute bottom-3 right-3 bg-[#0C2340] text-white text-[10px] font-black uppercase tracking-wider px-3 py-1.5 rounded-lg shadow-md flex items-center gap-1.5 group-hover:bg-[#FF7A00] transition-colors">
+                <Navigation size={12} />
+                <span>Abrir Rota</span>
+              </div>
+            </a>
+
+            {/* Coluna 2: Informações da Empresa (Estilo o exemplo enviado) */}
+            <div className="space-y-4">
+              <div>
+                <span className="text-[10px] font-black tracking-[0.2em] uppercase text-[#FF7A00] bg-orange-50 border border-orange-200/60 px-2.5 py-1 rounded-full inline-block mb-1.5">
+                  Localização &amp; Contato
+                </span>
+                <h3 className="text-2xl sm:text-3xl font-black text-[#0C2340] tracking-tight">
+                  Sabor da Praia
+                </h3>
+              </div>
+
+              {/* Endereço */}
+              <div className="space-y-1 text-xs text-slate-600 font-medium">
+                <div className="flex items-start gap-2">
+                  <MapPin size={16} className="text-[#FF7A00] flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-slate-800 font-bold">Av. Marina 1775 / Av. São Paulo</p>
+                    <p className="text-slate-500">Mongaguá — SP, 11730-000</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Contatos */}
+              <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                <p className="text-[11px] font-black uppercase tracking-wider text-[#0C2340]">Contatos</p>
+                <div className="space-y-1 text-xs text-slate-600">
+                  <p className="flex items-center gap-2 font-bold text-slate-800">
+                    <Phone size={14} className="text-[#00A8E8]" />
+                    {settings.contactPhone} <span className="text-[10px] text-slate-400 font-normal">(WhatsApp &amp; Pedidos)</span>
+                  </p>
+                </div>
+              </div>
+
+              {/* Horário de Atendimento */}
+              <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                <p className="text-[11px] font-black uppercase tracking-wider text-[#0C2340]">Horário de Atendimento</p>
+                <div className="space-y-1 text-xs text-slate-600 font-medium">
+                  <p className="flex items-center gap-2">
+                    <Clock size={14} className="text-[#FF7A00]" />
+                    <span>Terça a Sexta: <strong className="text-slate-800">17h45 às 23h45</strong></span>
+                  </p>
+                  <p className="flex items-center gap-2">
+                    <Clock size={14} className="text-[#00A8E8]" />
+                    <span>Sábados e Domingos: <strong className="text-slate-800">15h00 às 00h00</strong></span>
+                  </p>
+                </div>
+              </div>
+
+              {/* Botões de Ação */}
+              <div className="pt-3 flex flex-col sm:flex-row items-center gap-3">
+                <a
+                  href={settings.heroWhatsappLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full sm:w-auto flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#0C2340] hover:bg-[#FF7A00] text-white font-black text-xs tracking-wider uppercase shadow-md transition-all duration-300 hover:scale-102 cursor-pointer"
+                >
+                  <MessageCircle size={16} className="text-green-400" />
+                  <span>Pedir no WhatsApp</span>
+                </a>
+
+                <a
+                  href="https://maps.app.goo.gl/5JeLEy8rPsa16EqM6"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl border-2 border-slate-200 hover:border-[#FF7A00] hover:text-[#FF7A00] text-slate-700 font-black text-xs tracking-wider uppercase transition-all duration-300 cursor-pointer"
+                >
+                  <Navigation size={14} />
+                  <span>Como Chegar</span>
+                </a>
+              </div>
+
             </div>
           </div>
 
-          {/* Row de 5 fotos circulares dos caldos */}
-          <div className="flex flex-wrap justify-center items-center gap-5 mt-10 select-none pointer-events-none max-w-4xl mx-auto">
-            {[costelaImg, mandioquinhaImg, quengaImg, verdeImg].map((img, i) => (
-              <div key={i} className="w-20 h-20 md:w-28 md:h-28 rounded-full overflow-hidden hover:scale-108 transition-transform duration-300 shadow-lg border border-gray-100/50 bg-gray-50">
-                <img src={img} alt="Caldo Sabor Em Pedaço" className="w-full h-full object-cover" />
+          {/* Fotos dos pratos (Espetinhos, Parmegianas, Yakisoba e Marmitas) */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6 mt-10 select-none max-w-4xl mx-auto">
+            {specialtyDishes.map((dish, i) => (
+              <div
+                key={i}
+                className="group relative overflow-hidden rounded-2xl shadow-lg border-2 border-orange-100/80 bg-white aspect-square hover:shadow-2xl transition-all duration-300 hover:-translate-y-1.5"
+              >
+                <img
+                  src={dish.img}
+                  alt={dish.name}
+                  className="w-full h-full object-cover group-hover:scale-108 transition-transform duration-500"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0C2340]/90 via-[#0C2340]/20 to-transparent flex items-end p-3.5 sm:p-4">
+                  <span className="text-white font-black text-xs sm:text-sm tracking-wider uppercase drop-shadow-md">
+                    {dish.name}
+                  </span>
+                </div>
               </div>
             ))}
           </div>
@@ -133,70 +318,74 @@ export default function Home() {
         id="cardapio"
         className="max-w-6xl mx-auto px-6 py-20"
       >
-        <div className="text-center mb-14 space-y-2">
-          <span className="text-[10px] font-black text-[#a16207] tracking-[0.25em] uppercase bg-yellow-50 border border-yellow-100/30 px-3 py-1 rounded-full">
-            Cardápio
+        <div className="text-center mb-16 space-y-3">
+          <span className="text-[11px] font-black text-[#FF7A00] tracking-[0.25em] uppercase bg-orange-100/70 border border-orange-300 px-4 py-1.5 rounded-full inline-block shadow-xs">
+            Sabores Selecionados
           </span>
 
-          <h2 className="text-3xl md:text-4xl font-extrabold text-gray-800 tracking-tight">
-            Escolha seu Caldo
+          <h2 className="text-3xl md:text-5xl font-black text-[#0C2340] tracking-tight">
+            Cardápio
           </h2>
 
-          <p className="text-gray-400 text-xs md:text-sm max-w-md mx-auto leading-relaxed">
-            Caldos preparados com ingredientes frescos e temperos caseiros, servidos quentinhos para sua refeição.
+          <p className="text-slate-600 text-sm md:text-base max-w-lg mx-auto font-medium leading-relaxed">
+            Pratos preparados na hora, porções generosas e o tempero artesanal do Sabor da Praia.
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-8">
-          {categories.map((category) => (
-            <button
-              key={category}
-              onClick={() => setActiveCategory(category)}
-              className={`px-4 py-2 rounded-full text-[11px] font-black uppercase tracking-[0.2em] transition ${
-                activeCategory === category
-                  ? "bg-[#facc15] text-black"
-                  : "bg-white/10 text-white/70 hover:bg-white/20"
-              }`}
-            >
-              {category}
-            </button>
-          ))}
+        <div className="space-y-14">
+          {catalog.categories.map((category) => {
+            const categoryProducts = availableProducts.filter((product) => product.categoryId === category.id);
+            if (categoryProducts.length === 0) return null;
+
+            const isCategoryPaused = category.available === false;
+            return (
+              <div key={category.id} className="space-y-6">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className={`w-3 h-3 rounded-full ${isCategoryPaused ? "bg-amber-500" : "bg-[#FF7A00]"}`} />
+                  <h3 className="text-xl md:text-2xl font-black text-[#0C2340] tracking-tight">{category.name}</h3>
+                  {isCategoryPaused && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-700 text-xs font-black uppercase tracking-wider">
+                      <PauseCircle size={13} />
+                      Categoria Pausada
+                    </span>
+                  )}
+                  <div className="h-0.5 flex-1 bg-gradient-to-r from-orange-200 to-transparent" />
+                </div>
+
+                <div className="grid gap-4 grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                  {categoryProducts.map((product) => {
+                    const promotion = promotions.find(
+                      (p) => p.product_id === product.id && p.active
+                    );
+
+                    return (
+                      <ProductCard
+                        key={product.id}
+                        product={{
+                          ...product,
+                          promotionActive: !!promotion,
+                          promotionalPrice: promotion
+                            ? product.price - promotion.discount
+                            : undefined,
+                        }}
+                        onAddToCart={addToCart}
+                        onOpenProduct={(product) => {
+                          setSelectedProduct(product);
+                          setModalOpen(true);
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </div>
-
-        {categoryProducts.length === 0 ? (
-          <div className="text-center text-gray-500 text-sm">Nenhum item disponível nesta categoria.</div>
-        ) : (
-          <div className="grid gap-3 grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-            {categoryProducts.map((product) => {
-              const promotion = promotions.find(
-                (p) => p.product_id === product.id && p.active
-              );
-
-              return (
-                <ProductCard
-                  key={product.id}
-                  product={{
-                    ...product,
-                    promotionActive: !!promotion,
-                    promotionalPrice: promotion
-                      ? product.price - promotion.discount
-                      : undefined,
-                  }}
-                  onAddToCart={addToCart}
-                  onOpenProduct={(product) => {
-                    setSelectedProduct(product as MenuProduct);
-                    setModalOpen(true);
-                  }}
-                />
-              );
-            })}
-          </div>
-        )}
       </section>
 
       <ProductModal
         open={modalOpen}
-        product={selectedProduct}
+        product={liveSelectedProduct}
         onClose={() => {
           setModalOpen(false);
           setSelectedProduct(null);
@@ -204,135 +393,190 @@ export default function Home() {
         onAddToCart={addToCart}
       />
 
-      {/* Seção: "MELHOR CALDO DA CIDADE" (Fundo Escuro com Parallax) */}
-      <section className="relative overflow-hidden bg-black text-center min-h-[40vh] flex items-center">
-        {/* Background image com overlay escuro */}
+      {/* Seção: Banner Meio (Fundo Ocean Navy com Parallax) */}
+      <section
+        className="relative overflow-hidden text-center min-h-[44vh] flex items-center bg-[#0B192C]"
+      >
         <img 
-          src={heroBg} 
-          alt="Caldo Background" 
-          className="absolute inset-0 w-full h-full object-cover opacity-30 select-none pointer-events-none scale-105"
+          src={settings.middleBgImage || heroBg} 
+          alt="Sabor da Praia Banner" 
+          className="absolute inset-0 w-full h-full object-cover opacity-25 select-none pointer-events-none scale-105"
         />
-        <div className="absolute inset-0 bg-[#070707]/75 backdrop-blur-xs" />
+        <div
+          className="absolute inset-0 z-0 bg-gradient-to-t from-[#0B192C] via-[#0B192C]/80 to-[#0B192C]"
+        />
 
         <div className="relative z-10 max-w-4xl mx-auto px-6 py-20 space-y-6">
-          <h2 className="text-xl md:text-3xl font-extrabold tracking-[0.2em] text-white leading-relaxed uppercase">
-            O MELHOR CALDO DA CIDADE. <span className="text-[#facc15]">GARANTIDO!</span>
+          <div className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-white/10 border border-white/20 backdrop-blur-md">
+            <ShieldCheck size={16} className="text-[#FFB703]" />
+            <span className="text-[11px] font-black uppercase tracking-[0.2em] text-[#FFB703]">
+              Qualidade Garantida
+            </span>
+          </div>
+
+          <h2 className="text-2xl md:text-4xl font-black tracking-wide text-white leading-snug uppercase drop-shadow-md">
+            {settings.middleTitle}
           </h2>
           
-          <p className="text-[#808080] text-xs font-semibold tracking-wider max-w-2xl mx-auto italic leading-relaxed">
-            Nosso cardápio conta com caldos artesanais preparados com ingredientes frescos e temperos caseiros. Venha experimentar e descubra por que somos referência em caldos na região.
+          <p className="text-slate-200 text-sm md:text-base font-medium tracking-wide max-w-2xl mx-auto leading-relaxed drop-shadow-xs">
+            {settings.middleSubtitle}
           </p>
 
           <div className="pt-4">
             <button 
               onClick={scrollToMenu}
-              className="px-8 py-3.5 border border-white hover:border-[#facc15] hover:bg-[#facc15] hover:text-black transition-all duration-300 text-xs tracking-[0.2em] font-bold text-white uppercase cursor-pointer"
+              className="px-10 py-4 bg-gradient-to-r from-[#FF7A00] to-[#FF9E00] hover:from-[#E05A00] hover:to-[#FF7A00] text-white font-black text-xs md:text-sm tracking-[0.25em] uppercase rounded-full shadow-xl shadow-orange-950/40 hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer"
             >
-              VER NOSSO CARDÁPIO
+              {settings.middleButtonText}
             </button>
           </div>
         </div>
       </section>
 
-      {/* Seção: "CONTATO" (Gradiente Vermelho Escuro) */}
+      {/* Seção: "CONTATO" */}
       <section
         id="contato"
-        className="bg-gradient-to-r from-[#5a0c0c] to-[#7d1818] text-white py-20 border-b border-red-950"
+        className="text-white py-20 border-b border-black/10 relative overflow-hidden"
+        style={{
+          background: "linear-gradient(135deg, #FF7A00 0%, #E85D04 50%, #C44900 100%)",
+        }}
       >
-        <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 md:grid-cols-2 gap-12 items-start">
+        <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 md:grid-cols-2 gap-12 items-start relative z-10">
           
           {/* Coluna Esquerda: Informações de Contato */}
           <div className="space-y-6">
             <div>
-              <h2 className="text-3xl font-extrabold uppercase tracking-[0.1em]">CONTATO</h2>
-              <p className="text-xs text-red-200/60 italic font-semibold mt-1.5">Caldos Artesanais • Sabor Em Pedaço</p>
+              <span className="text-[11px] font-black tracking-[0.25em] uppercase bg-white/20 px-3.5 py-1 rounded-full text-white inline-block mb-3">
+                Fale Conosco
+              </span>
+              <h2 className="text-3xl md:text-4xl font-black uppercase tracking-tight">{settings.contactTitle}</h2>
+              <p className="text-sm text-white/90 font-medium mt-2">{settings.contactSubtitle}</p>
             </div>
 
-            <div className="space-y-4 text-xs font-semibold tracking-wider text-red-100/80">
-              <div className="flex items-start gap-3">
-                <Phone size={18} className="text-red-200 mt-0.5 flex-shrink-0" />
-                <p>(11) 947270037</p>
+            <div className="space-y-4 text-sm font-semibold tracking-wide text-white">
+              <div className="flex items-start gap-3.5 bg-black/10 p-3.5 rounded-xl backdrop-blur-xs">
+                <Phone size={20} className="text-white mt-0.5 flex-shrink-0" />
+                <div>
+                  <p className="text-[10px] text-white/70 uppercase tracking-widest font-black">Telefone / WhatsApp</p>
+                  <p className="text-base font-bold">{settings.contactPhone}</p>
+                </div>
               </div>
 
-              <div className="flex items-start gap-3">
-                <Clock size={18} className="text-red-200 mt-0.5 flex-shrink-0" />
+              <div className="flex items-start gap-3.5 bg-black/10 p-3.5 rounded-xl backdrop-blur-xs">
+                <Clock size={20} className="text-white mt-0.5 flex-shrink-0" />
                 <div>
-                  <p>Ter - Sex: 17h45 às 23h45</p>
-                  <p className="mt-1">Sáb & Dom: 15h às 00h</p>
+                  <p className="text-[10px] text-white/70 uppercase tracking-widest font-black">Horário de Atendimento</p>
+                  {settings.contactHours.split("\n").map((line, idx) => (
+                    <p key={idx} className="text-xs font-semibold">
+                      {line}
+                    </p>
+                  ))}
                 </div>
               </div>
             </div>
           </div>
 
           {/* Coluna Direita: Formulário de Contato */}
-          <form onSubmit={handleContactSubmit} className="space-y-4">
+          <form onSubmit={handleContactSubmit} className="space-y-4 bg-black/20 p-6 sm:p-8 rounded-3xl backdrop-blur-md border border-white/20 shadow-2xl">
+            <h3 className="text-lg font-black text-white uppercase tracking-wider mb-2">Envie uma Mensagem</h3>
+            
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-red-200 tracking-wider uppercase">Seu Nome</label>
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-white tracking-wider uppercase">Seu Nome</label>
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full border border-white/20 hover:border-white/40 focus:border-white bg-white/5 rounded-lg p-3 text-xs outline-none text-white transition-all duration-300"
+                  placeholder="Ex: Carlos Silva"
+                  className="w-full border border-white/30 focus:border-white focus:bg-white/15 bg-white/10 rounded-xl p-3 text-sm outline-none text-white placeholder:text-white/40 transition-all duration-300"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-[10px] font-bold text-red-200 tracking-wider uppercase">E-mail</label>
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-white tracking-wider uppercase">E-mail</label>
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full border border-white/20 hover:border-white/40 focus:border-white bg-white/5 rounded-lg p-3 text-xs outline-none text-white transition-all duration-300"
+                  placeholder="seuemail@email.com"
+                  className="w-full border border-white/30 focus:border-white focus:bg-white/15 bg-white/10 rounded-xl p-3 text-sm outline-none text-white placeholder:text-white/40 transition-all duration-300"
                 />
               </div>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-[#facc15] tracking-wider uppercase">Mensagem</label>
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold text-white tracking-wider uppercase">Mensagem</label>
               <textarea
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                rows={4}
-                className="w-full border border-white/20 hover:border-white/40 focus:border-white bg-white/5 rounded-lg p-3 text-xs outline-none text-white transition-all duration-300 resize-none"
+                placeholder="Como podemos te ajudar?"
+                rows={3}
+                className="w-full border border-white/30 focus:border-white focus:bg-white/15 bg-white/10 rounded-xl p-3 text-sm outline-none text-white placeholder:text-white/40 transition-all duration-300 resize-none"
               />
             </div>
 
             <button
               type="submit"
-              className="px-8 py-3 bg-white text-[#7d1818] font-black text-xs tracking-widest uppercase rounded hover:bg-orange-600 hover:text-white hover:scale-102 transition-all duration-300 shadow-md cursor-pointer"
+              className="w-full py-4 bg-white hover:bg-slate-100 text-[#E05A00] font-black text-xs sm:text-sm tracking-widest uppercase rounded-xl hover:scale-[1.02] active:scale-95 transition-all duration-300 shadow-lg cursor-pointer"
             >
-              ENVIAR
+              ENVIAR NO WHATSAPP
             </button>
           </form>
         </div>
       </section>
 
-      {/* Rodapé */}
-      <footer className="bg-[#070707] text-gray-500 py-10">
-        <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-left">
+      {/* ═══════════════════════════════════════════════════════════════
+          RODAPÉ PREMIUM & ALTO CONTRASTE (Sabor da Praia)
+         ═══════════════════════════════════════════════════════════════ */}
+      <footer className="bg-[#0B192C] text-white pt-16 pb-10 border-t-4 border-[#FF7A00]">
+        <div className="max-w-6xl mx-auto px-6">
           
-          <div className="flex items-center gap-1 font-bold text-xs tracking-[0.2em] text-white">
-            <span>SABOR</span>
-            <span className="flex items-center text-white">
-              EM
-              <span className="relative inline-flex items-center justify-center w-4.5 h-4.5 bg-[#ea580c] rounded-full mx-0.5">
-                <span className="text-[8px] text-white">🔥</span>
-              </span>
-              PEDAÇO
-            </span>
+          {/* Seção Centralizada: Marca & Logo */}
+          <div className="flex flex-col items-center text-center max-w-xl mx-auto space-y-4 pb-12 border-b border-white/15">
+            <div className="flex items-center justify-center gap-3">
+              <div className="w-14 h-14 rounded-2xl bg-white p-1 shadow-lg border-2 border-orange-500/50 flex items-center justify-center">
+                <img src={logoImg} alt="Sabor da Praia" className="w-full h-full object-contain rounded-xl" />
+              </div>
+              <div className="text-left">
+                <h3 className="font-black text-2xl text-white tracking-tight leading-none">
+                  Sabor <span className="text-[#FF7A00]">da Praia</span>
+                </h3>
+                <p className="text-[10px] font-black text-[#FFB703] tracking-[0.15em] uppercase mt-1">
+                  OBRIGADO PELA PREFERÊNCIA!
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed font-medium max-w-md">
+              O sabor autêntico do litoral na sua mesa! Ingredientes selecionados, porções caprichadas e atendimento nota 10.
+            </p>
+
+            <div className="flex items-center gap-2 text-xs font-bold text-[#FFB703] bg-white/5 py-1.5 px-3 rounded-lg border border-white/10 w-fit">
+              <Heart size={14} className="text-red-400 fill-red-400" />
+              Feito com carinho e qualidade
+            </div>
           </div>
 
-          <p className="text-[9px] font-bold tracking-widest uppercase text-gray-600">
-            © {new Date().getFullYear()} SABOR EM PEDAÇO. TODOS OS DIREITOS RESERVADOS.
-          </p>
+          {/* Bottom Bar / Copyright */}
+          <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+            <div className="space-y-1">
+              <p className="text-xs font-bold text-white tracking-wider">
+                {settings.footerCopy}
+              </p>
+              <p className="text-[10px] text-slate-400 font-semibold">
+                Sabor • Qualidade • Bom Atendimento • Todos os direitos reservados.
+              </p>
+            </div>
 
-          {/* Scroll to Top */}
-          <button 
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            className="w-8 h-8 rounded-full border border-gray-800 hover:border-orange-500 hover:text-[#ea580c] flex items-center justify-center text-gray-500 transition-colors duration-300 cursor-pointer text-xs"
-          >
-            ▲
-          </button>
+            {/* Botão de Voltar ao Topo */}
+            <button
+              onClick={() => smoothScrollTo(0, { duration: 1300 })}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-[#FF7A00] text-white text-xs font-black tracking-wider transition-all duration-300 cursor-pointer border border-white/10 hover:border-transparent hover:scale-105"
+            >
+              <span>Voltar ao Topo</span>
+              <ChevronUp size={16} />
+            </button>
+          </div>
+
         </div>
       </footer>
     </div>

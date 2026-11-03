@@ -1,38 +1,24 @@
 -- ============================================================
--- Sabor Em Pedaço — Supabase SQL Migration
+-- YakinHome — Supabase SQL Migration
 -- Versão: 1.0.0  |  Data: 2026-06-26
 -- ============================================================
--- INSTRUÇÃO: este arquivo é um script SQL para ser executado no
--- painel do Supabase > SQL Editor.
--- Se as tabelas já existem, ele ainda pode ser executado porque
--- vários comandos usam IF NOT EXISTS e não quebram a execução.
--- ============================================================
 
 -- ─────────────────────────────────────────────
--- 1. CUSTOMERS
+-- 1. CUSTOMERS (Cria se não existir)
 -- ─────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS public.customers (
-  id                BIGSERIAL PRIMARY KEY,
-  name              TEXT NOT NULL,
-  phone             TEXT UNIQUE NOT NULL,
-  street            TEXT DEFAULT '',
-  number            TEXT DEFAULT '',
-  district          TEXT DEFAULT '',
-  last_order_value  NUMERIC(10,2) DEFAULT 0,
-  total_spent       NUMERIC(10,2) DEFAULT 0,
-  orders_count      INTEGER DEFAULT 0,
-  created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id               BIGSERIAL PRIMARY KEY,
+  name             TEXT NOT NULL,
+  phone            TEXT NOT NULL,
+  street           TEXT,
+  number           TEXT,
+  district         TEXT DEFAULT '',
+  last_order_value NUMERIC(10,2) DEFAULT 0,
+  total_spent      NUMERIC(10,2) DEFAULT 0,
+  orders_count     INTEGER DEFAULT 0,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
-CREATE INDEX IF NOT EXISTS idx_customers_phone ON public.customers(phone);
-
-ALTER TABLE public.customers
-  ADD COLUMN IF NOT EXISTS total_spent    NUMERIC(10,2) DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS orders_count   INTEGER       DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS updated_at     TIMESTAMPTZ   DEFAULT NOW(),
-  ADD COLUMN IF NOT EXISTS last_order_value NUMERIC(10,2) DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS created_at     TIMESTAMPTZ   DEFAULT NOW();
 
 -- Trigger para atualizar updated_at automaticamente
 CREATE OR REPLACE FUNCTION update_updated_at()
@@ -43,42 +29,24 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1
-    FROM pg_trigger
-    WHERE tgname = 'customers_updated_at'
-      AND tgrelid = 'public.customers'::regclass
-  ) THEN
-    CREATE TRIGGER customers_updated_at
-      BEFORE UPDATE ON public.customers
-      FOR EACH ROW EXECUTE FUNCTION update_updated_at();
-  END IF;
-END $$;
+DROP TRIGGER IF EXISTS customers_updated_at ON public.customers;
+CREATE TRIGGER customers_updated_at
+  BEFORE UPDATE ON public.customers
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
 -- ─────────────────────────────────────────────
--- 2. PROMOTIONS
+-- 2. PROMOTIONS (Cria se não existir)
 -- ─────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS public.promotions (
-  id            BIGSERIAL PRIMARY KEY,
-  title         TEXT NOT NULL,
-  description   TEXT DEFAULT '',
-  discount      NUMERIC(10,2) NOT NULL DEFAULT 0,
-  active        BOOLEAN NOT NULL DEFAULT false,
-  product_id    INTEGER NOT NULL,
-  expires_at    TIMESTAMPTZ DEFAULT NULL,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id          BIGSERIAL PRIMARY KEY,
+  title       TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  discount    NUMERIC(10,2) NOT NULL DEFAULT 0,
+  active      BOOLEAN NOT NULL DEFAULT true,
+  product_id  INTEGER NOT NULL,
+  expires_at  TIMESTAMPTZ DEFAULT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
-ALTER TABLE public.promotions
-  ADD COLUMN IF NOT EXISTS expires_at  TIMESTAMPTZ DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS created_at  TIMESTAMPTZ DEFAULT NOW(),
-  ADD COLUMN IF NOT EXISTS active      BOOLEAN DEFAULT false,
-  ADD COLUMN IF NOT EXISTS product_id  INTEGER DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS discount    NUMERIC(10,2) DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS title       TEXT DEFAULT '',
-  ADD COLUMN IF NOT EXISTS description TEXT DEFAULT '';
 
 -- ─────────────────────────────────────────────
 -- 3. ORDERS — nova tabela de pedidos
@@ -107,19 +75,10 @@ CREATE INDEX IF NOT EXISTS idx_orders_created_at  ON public.orders(created_at DE
 CREATE INDEX IF NOT EXISTS idx_orders_phone       ON public.orders(customer_phone);
 
 -- Trigger updated_at nos pedidos
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1
-    FROM pg_trigger
-    WHERE tgname = 'orders_updated_at'
-      AND tgrelid = 'public.orders'::regclass
-  ) THEN
-    CREATE TRIGGER orders_updated_at
-      BEFORE UPDATE ON public.orders
-      FOR EACH ROW EXECUTE FUNCTION update_updated_at();
-  END IF;
-END $$;
+DROP TRIGGER IF EXISTS orders_updated_at ON public.orders;
+CREATE TRIGGER orders_updated_at
+  BEFORE UPDATE ON public.orders
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
 -- ─────────────────────────────────────────────
 -- 4. ORDER_STATUS_HISTORY — histórico de status
@@ -146,19 +105,10 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1
-    FROM pg_trigger
-    WHERE tgname = 'orders_status_history'
-      AND tgrelid = 'public.orders'::regclass
-  ) THEN
-    CREATE TRIGGER orders_status_history
-      AFTER UPDATE ON public.orders
-      FOR EACH ROW EXECUTE FUNCTION log_order_status_change();
-  END IF;
-END $$;
+DROP TRIGGER IF EXISTS orders_status_history ON public.orders;
+CREATE TRIGGER orders_status_history
+  AFTER UPDATE ON public.orders
+  FOR EACH ROW EXECUTE FUNCTION log_order_status_change();
 
 -- ─────────────────────────────────────────────
 -- 5. RESTAURANT_SETTINGS — configurações globais
@@ -245,7 +195,11 @@ CREATE TABLE IF NOT EXISTS public.admins (
 
 -- Inserir email do admin padrão
 INSERT INTO public.admins (email)
-VALUES ('admin@saborempedaco.com')
+VALUES ('admin@saborporcao.com')
+ON CONFLICT (email) DO NOTHING;
+
+INSERT INTO public.admins (email)
+VALUES ('admin@chefnair.com')
 ON CONFLICT (email) DO NOTHING;
 
 -- Habilita RLS na tabela admins
@@ -263,18 +217,11 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- Políticas para a tabela admins
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public' AND tablename = 'admins' AND policyname = 'admins_auth_all'
-  ) THEN
-    CREATE POLICY admins_auth_all ON public.admins
-      FOR ALL
-      TO authenticated
-      USING (public.is_admin());
-  END IF;
-END $$;
+DROP POLICY IF EXISTS admins_auth_all ON public.admins;
+CREATE POLICY admins_auth_all ON public.admins
+  FOR ALL
+  TO authenticated
+  USING (public.is_admin());
 
 -- ─────────────────────────────────────────────
 -- 9. ROW LEVEL SECURITY
@@ -286,108 +233,74 @@ ALTER TABLE public.order_status_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.restaurant_settings  ENABLE ROW LEVEL SECURITY;
 
 -- Política: apenas administradores leem/escrevem orders
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public' AND tablename = 'orders' AND policyname = 'orders_auth_all'
-  ) THEN
-    CREATE POLICY orders_auth_all ON public.orders
-      FOR ALL
-      TO authenticated
-      USING (public.is_admin())
-      WITH CHECK (public.is_admin());
-  END IF;
-END $$;
+DROP POLICY IF EXISTS orders_auth_all ON public.orders;
+CREATE POLICY orders_auth_all ON public.orders
+  FOR ALL
+  TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
 
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public' AND tablename = 'orders' AND policyname = 'orders_insert_anon'
-  ) THEN
-    CREATE POLICY orders_insert_anon ON public.orders
-      FOR INSERT
-      TO anon
-      WITH CHECK (true);
-  END IF;
-END $$;
+-- Política: público pode inserir pedido (checkout) mas não ler/editar
+DROP POLICY IF EXISTS orders_insert_anon ON public.orders;
+CREATE POLICY orders_insert_anon ON public.orders
+  FOR INSERT
+  TO anon
+  WITH CHECK (true);
 
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public' AND tablename = 'order_status_history' AND policyname = 'osh_auth_all'
-  ) THEN
-    CREATE POLICY osh_auth_all ON public.order_status_history
-      FOR ALL
-      TO authenticated
-      USING (public.is_admin());
-  END IF;
-END $$;
+-- Histórico: apenas admins
+DROP POLICY IF EXISTS osh_auth_all ON public.order_status_history;
+CREATE POLICY osh_auth_all ON public.order_status_history
+  FOR ALL
+  TO authenticated
+  USING (public.is_admin());
 
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public' AND tablename = 'restaurant_settings' AND policyname = 'settings_auth_all'
-  ) THEN
-    CREATE POLICY settings_auth_all ON public.restaurant_settings
-      FOR ALL
-      TO authenticated
-      USING (public.is_admin());
-  END IF;
-END $$;
+-- Settings: apenas admins
+DROP POLICY IF EXISTS settings_auth_all ON public.restaurant_settings;
+CREATE POLICY settings_auth_all ON public.restaurant_settings
+  FOR ALL
+  TO authenticated
+  USING (public.is_admin());
 
 -- Customers: anon pode inserir, apenas admins leem tudo
 ALTER TABLE public.customers ENABLE ROW LEVEL SECURITY;
 
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public' AND tablename = 'customers' AND policyname = 'customers_insert_anon'
-  ) THEN
-    CREATE POLICY customers_insert_anon ON public.customers
-      FOR INSERT TO anon WITH CHECK (true);
-  END IF;
-END $$;
+DROP POLICY IF EXISTS customers_insert_anon ON public.customers;
+CREATE POLICY customers_insert_anon ON public.customers
+  FOR INSERT TO anon WITH CHECK (true);
 
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public' AND tablename = 'customers' AND policyname = 'customers_auth_all'
-  ) THEN
-    CREATE POLICY customers_auth_all ON public.customers
-      FOR ALL TO authenticated USING (public.is_admin());
-  END IF;
-END $$;
+DROP POLICY IF EXISTS customers_auth_all ON public.customers;
+CREATE POLICY customers_auth_all ON public.customers
+  FOR ALL TO authenticated USING (public.is_admin());
 
 -- Promotions: anon lê (cardápio), apenas admins escrevem
 ALTER TABLE public.promotions ENABLE ROW LEVEL SECURITY;
 
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public' AND tablename = 'promotions' AND policyname = 'promotions_read_anon'
-  ) THEN
-    CREATE POLICY promotions_read_anon ON public.promotions
-      FOR SELECT TO anon USING (true);
-  END IF;
-END $$;
+DROP POLICY IF EXISTS promotions_read_anon ON public.promotions;
+CREATE POLICY promotions_read_anon ON public.promotions
+  FOR SELECT TO anon USING (true);
 
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public' AND tablename = 'promotions' AND policyname = 'promotions_auth_all'
-  ) THEN
-    CREATE POLICY promotions_auth_all ON public.promotions
-      FOR ALL TO authenticated USING (public.is_admin());
-  END IF;
-END $$;
+DROP POLICY IF EXISTS promotions_auth_all ON public.promotions;
+CREATE POLICY promotions_auth_all ON public.promotions
+  FOR ALL TO authenticated USING (public.is_admin());
+
+-- Product availability: anon le (cardapio), apenas admins escrevem
+CREATE TABLE IF NOT EXISTS public.product_availability (
+  product_id INTEGER PRIMARY KEY,
+  available  BOOLEAN     NOT NULL DEFAULT true,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.product_availability ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS product_availability_read_anon ON public.product_availability;
+CREATE POLICY product_availability_read_anon ON public.product_availability
+  FOR SELECT TO anon USING (true);
+
+DROP POLICY IF EXISTS product_availability_auth_all ON public.product_availability;
+CREATE POLICY product_availability_auth_all ON public.product_availability
+  FOR ALL TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
 
 -- ─────────────────────────────────────────────
 -- 10. REPLICAÇÃO REALTIME
@@ -412,6 +325,107 @@ BEGIN
       AND c.relname = 'orders'
   ) THEN
     ALTER PUBLICATION supabase_realtime ADD TABLE public.orders;
+  END IF;
+END $$;
+
+-- Garante que a tabela product_availability esteja na replicacao realtime
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_rel pr
+    JOIN pg_class c ON c.oid = pr.prrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_publication p ON p.oid = pr.prpubid
+    WHERE p.pubname = 'supabase_realtime'
+      AND n.nspname = 'public'
+      AND c.relname = 'product_availability'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.product_availability;
+  END IF;
+END $$;
+
+-- ─────────────────────────────────────────────
+-- 11. SITE_THEME — customização de aparência
+-- ─────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.site_theme (
+  id          INTEGER PRIMARY KEY DEFAULT 1,
+  theme_data  JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Habilita RLS
+ALTER TABLE public.site_theme ENABLE ROW LEVEL SECURITY;
+
+-- Política de Leitura Pública
+DROP POLICY IF EXISTS theme_read_anon ON public.site_theme;
+CREATE POLICY theme_read_anon ON public.site_theme
+  FOR SELECT TO anon USING (true);
+
+-- Política de Escrita para Admin
+DROP POLICY IF EXISTS theme_write_admin ON public.site_theme;
+CREATE POLICY theme_write_admin ON public.site_theme
+  FOR ALL TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+-- Inserção inicial se não existir
+INSERT INTO public.site_theme (id, theme_data)
+VALUES (1, '{}'::jsonb)
+ON CONFLICT (id) DO NOTHING;
+
+-- Garante que a tabela site_theme esteja na replicação realtime
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_rel pr
+    JOIN pg_class c ON c.oid = pr.prrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_publication p ON p.oid = pr.prpubid
+    WHERE p.pubname = 'supabase_realtime'
+      AND n.nspname = 'public'
+      AND c.relname = 'site_theme'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.site_theme;
+  END IF;
+END $$;
+
+-- ─────────────────────────────────────────────
+-- 12. MENU_CATALOG — Cardápio completo com categorias e produtos
+-- ─────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.menu_catalog (
+  id           INTEGER PRIMARY KEY DEFAULT 1,
+  catalog_data JSONB NOT NULL DEFAULT '{"categories":[],"products":[]}'::jsonb,
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.menu_catalog ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS menu_catalog_read_anon ON public.menu_catalog;
+CREATE POLICY menu_catalog_read_anon ON public.menu_catalog
+  FOR SELECT TO anon USING (true);
+
+DROP POLICY IF EXISTS menu_catalog_write_admin ON public.menu_catalog;
+CREATE POLICY menu_catalog_write_admin ON public.menu_catalog
+  FOR ALL TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+INSERT INTO public.menu_catalog (id, catalog_data)
+VALUES (1, '{"categories":[],"products":[]}'::jsonb)
+ON CONFLICT (id) DO NOTHING;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_rel pr
+    JOIN pg_class c ON c.oid = pr.prrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_publication p ON p.oid = pr.prpubid
+    WHERE p.pubname = 'supabase_realtime'
+      AND n.nspname = 'public'
+      AND c.relname = 'menu_catalog'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.menu_catalog;
   END IF;
 END $$;
 

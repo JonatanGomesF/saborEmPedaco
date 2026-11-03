@@ -1,7 +1,30 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../services/supabase";
-import { ChefHat, Mail, Lock, LogIn, Eye, EyeOff } from "lucide-react";
+import { Mail, Lock, LogIn, Eye, EyeOff } from "lucide-react";
+
+// Detecta falhas de rede/conexão (backend fora do ar, projeto Supabase
+// pausado, sem internet, etc.) para exibir uma mensagem útil ao invés do
+// erro técnico original.
+function isConnectionError(message?: string) {
+  if (!message) return false;
+  const m = message.toLowerCase();
+  return (
+    m.includes("failed to fetch") ||
+    m.includes("load failed") ||
+    m.includes("fetch failed") ||
+    m.includes("networkerror") ||
+    m.includes("network error") ||
+    m.includes("timeout") ||
+    m.includes("timed out") ||
+    m.includes("could not resolve") ||
+    m.includes("enotfound") ||
+    m.includes("econnrefused")
+  );
+}
+
+const CONNECTION_ERROR_MESSAGE =
+  "Não foi possível conectar ao servidor. Verifique sua internet e se o projeto do Supabase está ativo (não pausado).";
 
 export default function AdminLogin() {
   const [email, setEmail]       = useState("");
@@ -15,20 +38,71 @@ export default function AdminLogin() {
     e.preventDefault();
     setError("");
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    setLoading(false);
-    if (error) {
-      console.error("Supabase login error:", error);
-      setError(error.message || "E-mail ou senha incorretos.");
-      return;
+    try {
+      const cleanEmail = email.trim();
+      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+
+      if (authError) {
+        if (authError.message?.toLowerCase().includes("invalid login credentials")) {
+          setError("E-mail ou senha incorretos.");
+        } else if (authError.message?.toLowerCase().includes("email not confirmed")) {
+          setError("E-mail ainda não confirmado no Supabase.");
+        } else if (isConnectionError(authError.message)) {
+          setError(CONNECTION_ERROR_MESSAGE);
+        } else {
+          setError(authError.message || "Erro ao realizar login.");
+        }
+        setLoading(false);
+        return;
+      }
+
+      if (!authData?.session) {
+        setError("Não foi possível iniciar a sessão.");
+        setLoading(false);
+        return;
+      }
+
+      // Verifica se o usuário autenticado está na tabela admins
+      const { data: adminData, error: adminError } = await supabase
+        .from("admins")
+        .select("email")
+        .eq("email", cleanEmail)
+        .limit(1);
+
+      if (adminError) {
+        setError(
+          isConnectionError(adminError.message)
+            ? CONNECTION_ERROR_MESSAGE
+            : "Erro ao verificar permissão de administrador. Tente novamente."
+        );
+        setLoading(false);
+        return;
+      }
+
+      if (!adminData || adminData.length === 0) {
+        // Não bloqueia a tela aguardando o signOut caso o backend esteja fora do ar
+        supabase.auth.signOut().catch(() => {});
+        setError("Acesso restrito: Seu e-mail não possui permissão de administrador na tabela public.admins.");
+        setLoading(false);
+        return;
+      }
+
+      setLoading(false);
+      navigate("/admin");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Erro inesperado ao realizar login.";
+      setError(message);
+      setLoading(false);
     }
-    navigate("/admin");
   };
 
   return (
     <div className="min-h-screen bg-[#090909] flex items-center justify-center px-4 font-sans-montserrat">
       {/* Glow de fundo */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_50%_60%,rgba(130,14,14,0.22)_0%,transparent_70%)] pointer-events-none" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_50%_60%,rgba(250,100,0,0.15)_0%,transparent_70%)] pointer-events-none" />
 
       <div className="relative w-full max-w-sm">
         {/* Card */}
@@ -38,14 +112,14 @@ export default function AdminLogin() {
         >
           {/* Header */}
           <div className="flex flex-col items-center gap-3 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-[#facc15] flex items-center justify-center shadow-lg shadow-black/40">
-              <ChefHat size={28} className="text-white" />
+            <div className="w-16 h-16 rounded-2xl bg-white p-1 flex items-center justify-center shadow-lg shadow-orange-950/40 border border-orange-500/30">
+              <img src="/logo.png" alt="Sabor da Praia" className="w-full h-full object-contain rounded-xl" />
             </div>
             <div>
               <h1 className="text-white font-black text-xl tracking-tight">
-                Sabor<span className="text-[#facc15]">Em Pedaço</span>
+                Sabor<span className="text-[#FF7A00] ml-1">da Praia</span>
               </h1>
-              <p className="text-white/30 text-xs font-semibold tracking-wider mt-0.5 uppercase">Painel Administrativo</p>
+              <p className="text-[#FFB703] text-[10px] font-black tracking-[0.2em] mt-0.5 uppercase">Painel Administrativo</p>
             </div>
           </div>
 
@@ -64,8 +138,8 @@ export default function AdminLogin() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  placeholder="admin@saborempedaco.com"
-                  className="w-full bg-white/[0.04] border border-white/[0.08] focus:border-[#facc15]/60 focus:ring-1 focus:ring-[#facc15]/20 rounded-xl pl-9 pr-4 py-3 text-white text-sm outline-none transition-all duration-200 placeholder:text-white/20"
+                  placeholder="admin@saborporcao.com"
+                  className="w-full bg-white/[0.04] border border-white/[0.08] focus:border-primary/60 focus:ring-1 focus:ring-primary/20 rounded-xl pl-9 pr-4 py-3 text-white text-sm outline-none transition-all duration-200 placeholder:text-white/20"
                 />
               </div>
             </div>
@@ -81,7 +155,7 @@ export default function AdminLogin() {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   placeholder="••••••••"
-                  className="w-full bg-white/[0.04] border border-white/[0.08] focus:border-[#facc15]/60 focus:ring-1 focus:ring-[#facc15]/20 rounded-xl pl-9 pr-10 py-3 text-white text-sm outline-none transition-all duration-200 placeholder:text-white/20"
+                  className="w-full bg-white/[0.04] border border-white/[0.08] focus:border-primary/60 focus:ring-1 focus:ring-primary/20 rounded-xl pl-9 pr-10 py-3 text-white text-sm outline-none transition-all duration-200 placeholder:text-white/20"
                 />
                 <button
                   type="button"
@@ -95,7 +169,7 @@ export default function AdminLogin() {
 
             {/* Erro */}
             {error && (
-              <div className="text-[11px] text-[#a16207] font-semibold bg-yellow-500/10 border border-yellow-500/20 rounded-lg px-3 py-2">
+              <div className="text-[11px] text-red-400 font-semibold bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
                 {error}
               </div>
             )}
@@ -104,7 +178,7 @@ export default function AdminLogin() {
             <button
               type="submit"
               disabled={loading}
-              className="group w-full flex items-center justify-center gap-2 bg-[#facc15] hover:bg-[#eab308] disabled:opacity-60 text-black font-black text-sm tracking-wider uppercase rounded-xl py-3.5 transition-all duration-300 hover:scale-[1.02] active:scale-95 shadow-lg shadow-black/30 cursor-pointer overflow-hidden relative"
+              className="group w-full flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover disabled:opacity-60 text-white font-black text-sm tracking-wider uppercase rounded-xl py-3.5 transition-all duration-300 hover:scale-[1.02] active:scale-95 shadow-lg shadow-orange-950/30 cursor-pointer overflow-hidden relative"
             >
               <span className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/10 to-white/0 -translate-x-full group-hover:translate-x-full transition-transform duration-700" />
               <LogIn size={16} className="relative z-10" />
@@ -114,8 +188,8 @@ export default function AdminLogin() {
         </div>
 
         {/* Footer */}
-        <p className="text-center text-white/15 text-[10px] font-medium mt-4">
-          © {new Date().getFullYear()} Sabor Em Pedaço — Acesso restrito
+        <p className="text-center text-white/30 text-[10px] font-semibold mt-4">
+          © {new Date().getFullYear()} Sabor da Praia Delivery — Acesso restrito
         </p>
       </div>
     </div>

@@ -11,6 +11,8 @@ import AdminLocalidade from "./pages/AdminLocalidade";
 import AdminProdutos from "./pages/AdminProdutos";
 import AdminCardapio from "./pages/AdminCardapio";
 import ProtectedRoute from "./components/ProtectedRoute";
+import AdminAparencia from "./pages/AdminAparencia";
+import { ThemeProvider } from "./context/ThemeContext";
 
 import Cart from "./components/Cart";
 import Navbar from "./components/Navbar";
@@ -74,7 +76,7 @@ function App() {
       flyer.style.height = "44px";
       flyer.style.borderRadius = "50%";
       flyer.style.overflow = "hidden";
-      flyer.style.boxShadow = "0 6px 24px rgba(192,38,26,0.45), 0 0 0 2px #c0261a";
+      flyer.style.boxShadow = "0 6px 24px rgba(250,100,0,0.45), 0 0 0 2px var(--primary-color)";
       flyer.style.backgroundColor = "#111";
       flyer.style.willChange = "transform, opacity, filter";
 
@@ -116,7 +118,7 @@ function App() {
   }, []);
 
   return (
-    <>
+    <ThemeProvider>
       <Navbar onOpenCart={() => setCartOpen(true)} />
 
       <Routes>
@@ -141,6 +143,15 @@ function App() {
           element={
             <ProtectedRoute>
               <AdminPedidos />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/cardapio"
+          element={
+            <ProtectedRoute>
+              <AdminCardapio />
             </ProtectedRoute>
           }
         />
@@ -173,15 +184,6 @@ function App() {
         />
 
         <Route
-          path="/admin/cardapio"
-          element={
-            <ProtectedRoute>
-              <AdminCardapio />
-            </ProtectedRoute>
-          }
-        />
-
-        <Route
           path="/admin/localidade"
           element={
             <ProtectedRoute>
@@ -195,6 +197,15 @@ function App() {
           element={
             <ProtectedRoute>
               <AdminImpressora />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/aparencia"
+          element={
+            <ProtectedRoute>
+              <AdminAparencia />
             </ProtectedRoute>
           }
         />
@@ -256,7 +267,7 @@ function App() {
           <div className="text-white/40 text-[10px] font-medium mt-0.5">Item no carrinho</div>
         </div>
       </div>
-    </>
+    </ThemeProvider>
   );
 }
 

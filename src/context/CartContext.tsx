@@ -20,9 +20,10 @@ export type Product = {
   observation?: string;
 
   extras?: {
-    id: number;
+    id: number | string;
     name: string;
     price: number;
+    category?: string;
   }[];
 
   promotionalPrice?: number;
@@ -61,7 +62,7 @@ export function CartProvider({ children }: ProviderProps) {
 
   // Carrega do LocalStorage
   useEffect(() => {
-    const savedCart = localStorage.getItem("saborEmpedaco-cart");
+    const savedCart = localStorage.getItem("yakinhome-cart");
 
     if (savedCart) {
       setCartItems(JSON.parse(savedCart));
@@ -71,18 +72,22 @@ export function CartProvider({ children }: ProviderProps) {
   // Salva no LocalStorage
   useEffect(() => {
     localStorage.setItem(
-      "saborEmpedaco-cart",
+      "yakinhome-cart",
       JSON.stringify(cartItems)
     );
   }, [cartItems]);
 
   const addToCart = (product: Product) => {
     setCartItems((currentItems) => {
+      const serializeExtras = (exts?: { id: number | string }[]) =>
+        (exts || []).map((e) => String(e.id)).sort().join(",");
+
       const existingItem = currentItems.find(
         (item) =>
           item.id === product.id &&
           item.size === product.size &&
-          item.observation === product.observation
+          (item.observation || "") === (product.observation || "") &&
+          serializeExtras(item.extras) === serializeExtras(product.extras)
       );
 
       if (existingItem) {

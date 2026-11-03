@@ -1,26 +1,33 @@
 import { useState, useEffect } from "react";
-import { Menu, X, ShoppingCart } from "lucide-react";
+import { Menu, X, ShoppingCart, UtensilsCrossed, Heart } from "lucide-react";
 import { useCart } from "../context/CartContext";
-import logoImg from "../assets/logo.jpeg";
+import { useTheme } from "../context/ThemeContext";
+import logoImg from "../assets/logo.png";
+import { smoothScrollTo } from "../lib/smoothScroll";
 
 type NavbarProps = {
   onOpenCart: () => void;
 };
 
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{
-    outcome: "accepted" | "dismissed";
-    platform: string;
-  }>;
-}
-
 export default function Navbar({ onOpenCart }: NavbarProps) {
   const [open, setOpen] = useState(false);
   const { totalItems } = useCart();
   const [animateCart, setAnimateCart] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [showInstallButton, setShowInstallButton] = useState(false);
+  const { settings } = useTheme();
+
+  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (href.startsWith("#")) {
+      e.preventDefault();
+      smoothScrollTo(href, { duration: 1200, offset: -70 });
+    }
+  };
+
+  const handleLogoClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (window.location.pathname === "/" || window.location.pathname === "") {
+      e.preventDefault();
+      smoothScrollTo(0, { duration: 1200 });
+    }
+  };
 
   useEffect(() => {
     if (totalItems === 0) return;
@@ -29,107 +36,108 @@ export default function Navbar({ onOpenCart }: NavbarProps) {
     return () => clearTimeout(timer);
   }, [totalItems]);
 
-  useEffect(() => {
-    const handleBeforeInstallPrompt = (event: Event) => {
-      event.preventDefault();
-      setInstallPrompt(event as BeforeInstallPromptEvent);
-      setShowInstallButton(true);
-    };
-
-    const handleAppInstalled = () => {
-      setInstallPrompt(null);
-      setShowInstallButton(false);
-    };
-
-    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
-    window.addEventListener("appinstalled", handleAppInstalled);
-
-    return () => {
-      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
-      window.removeEventListener("appinstalled", handleAppInstalled);
-    };
-  }, []);
-
-  const handleInstallClick = async () => {
-    if (!installPrompt) return;
-    installPrompt.prompt();
-    const choice = await installPrompt.userChoice;
-    setShowInstallButton(false);
-    if (choice.outcome === "accepted") {
-      console.log("PWA installed");
-    }
-  };
-
   return (
-    <header className="sticky top-0 z-50 bg-[#0a0a0a] border-b border-white/[0.06] shadow-xl text-white font-sans-montserrat">
-      <div className="max-w-6xl mx-auto px-6 h-[60px] flex items-center justify-between">
+    <header
+      className="sticky top-0 z-50 backdrop-blur-md border-b border-stone-200/50 shadow-sm font-sans-montserrat transition-colors duration-300"
+      style={{
+        backgroundColor: "color-mix(in srgb, var(--bg-color) 95%, transparent)",
+        color: "var(--body-text-color)",
+      }}
+    >
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-[68px] flex items-center justify-between">
 
-        {/* ── Logo: igual ao Hero ── */}
+        {/* ── Logo ── */}
         <a
           href="/"
-          className="flex items-center gap-3 transition-opacity duration-300 hover:opacity-85 active:scale-95"
+          onClick={handleLogoClick}
+          className="flex items-center gap-2.5 sm:gap-3 transition-all duration-300 hover:opacity-90 active:scale-95 group cursor-pointer"
         >
           <img
             src={logoImg}
-            alt="Sabor Em Pedaço"
-            className="w-10 h-10 rounded-2xl object-cover border border-white/10 shadow-sm"
+            alt={settings.heroTitle}
+            className="w-11 h-11 sm:w-12 sm:h-12 object-contain rounded-xl shadow-sm border border-orange-500/30 bg-white p-0.5 flex-shrink-0"
           />
-          <span className="flex items-baseline leading-none">
+
+          {/* Nome e Slogan Pill */}
+          <span className="flex flex-col items-start gap-1 leading-none">
             <span
-              className="text-white font-black"
-              style={{ fontSize: "1.25rem", fontFamily: "'Montserrat', sans-serif", letterSpacing: "-0.02em" }}
+              className="font-black text-base sm:text-lg tracking-tight"
+              style={{
+                fontFamily: "var(--font-family)",
+                color: "var(--title-color)",
+              }}
             >
-              Sabor
+              {settings.heroTitle.toLowerCase().includes("sabor da praia") ? (
+                <>
+                  <span className="text-[#0C2340]">Sabor</span>{" "}
+                  <span className="text-[#FF7A00]">da Praia</span>
+                </>
+              ) : settings.heroTitle.includes("&") ? (
+                <>
+                  <span>{settings.heroTitle.split("&")[0].trim()}</span>{" "}
+                  <span style={{ color: "var(--primary-color)" }}>&</span>{" "}
+                  <span>{settings.heroTitle.split("&").slice(1).join("&").trim()}</span>
+                </>
+              ) : (
+                settings.heroTitle
+              )}
             </span>
-            <span
-              className="text-[#facc15] font-black"
-              style={{ fontSize: "1.25rem", fontFamily: "'Montserrat', sans-serif", letterSpacing: "-0.02em" }}
-            >
-              Em Pedaço
+
+            {/* Badge Pill idêntica à logo oficial */}
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0A1A2F] border border-white/10 shadow-xs select-none">
+              <UtensilsCrossed size={9} className="text-[#FF7A00] flex-shrink-0" strokeWidth={2.5} />
+              <span className="text-[6.5px] sm:text-[7.5px] font-black tracking-[0.12em] uppercase text-white leading-none">
+                SABOR
+              </span>
+              <span className="w-1 h-1 rounded-full bg-[#FF7A00] flex-shrink-0" />
+              <span className="text-[6.5px] sm:text-[7.5px] font-black tracking-[0.12em] uppercase text-white leading-none">
+                QUALIDADE
+              </span>
+              <span className="w-1 h-1 rounded-full bg-[#FF7A00] flex-shrink-0" />
+              <span className="text-[6.5px] sm:text-[7.5px] font-black tracking-[0.12em] uppercase text-white leading-none">
+                BOM ATENDIMENTO
+              </span>
+              <Heart size={8} className="text-[#FF7A00] fill-[#FF7A00] flex-shrink-0" />
             </span>
           </span>
         </a>
 
         {/* ── Desktop nav ── */}
-        <nav className="hidden md:flex items-center gap-10">
+        <nav className="hidden md:flex items-center gap-8 lg:gap-10 ml-6">
           {[
-            { href: "#sobre", label: "Sobre Nós" },
             { href: "#cardapio", label: "Cardápio" },
             { href: "#contato", label: "Contato" },
+            { href: "#sobre", label: "Sobre Nós" },
           ].map((link) => (
             <a
               key={link.href}
               href={link.href}
-              className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/50 hover:text-white relative py-2 transition-colors duration-300
+              onClick={(e) => handleNavClick(e, link.href)}
+              className="text-[11px] font-bold uppercase tracking-[0.18em] relative py-2 transition-colors duration-300 cursor-pointer
                          after:absolute after:bottom-0 after:left-1/2 after:-translate-x-1/2 after:h-[1px] after:w-0
-                         hover:after:w-full after:bg-[#facc15] after:transition-all after:duration-300"
+                         hover:after:w-full after:bg-primary after:transition-all after:duration-300"
+              style={{ color: "color-mix(in srgb, var(--title-color) 60%, transparent)" }}
             >
               {link.label}
             </a>
           ))}
         </nav>
 
-        {/* ── Cart + install CTA + mobile toggle ── */}
+        {/* ── Cart + mobile toggle ── */}
         <div className="flex items-center gap-3">
-          {showInstallButton && (
-            <button
-              type="button"
-              onClick={handleInstallClick}
-              className="hidden md:inline-flex items-center justify-center rounded-full bg-[#facc15] px-4 py-2 text-[11px] font-black uppercase tracking-[0.18em] text-black shadow-[0_12px_40px_rgba(250,204,21,0.22)] transition-all duration-300 hover:bg-[#eab308]"
-            >
-              Instalar aplicativo da loja
-            </button>
-          )}
-
           <button
             type="button"
             id="cart-button-desktop"
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOpenCart(); }}
-            className={`relative flex items-center justify-center w-9 h-9 rounded-full hover:bg-white/8 text-white/50 hover:text-white cursor-pointer transition-all duration-300 ${animateCart ? "animate-cart-pop" : ""}`}
+            className={`relative flex items-center justify-center w-9 h-9 rounded-full hover:bg-stone-200/50 cursor-pointer transition-all duration-300 ${animateCart ? "animate-cart-pop" : ""}`}
+            style={{ color: "color-mix(in srgb, var(--title-color) 60%, transparent)" }}
           >
             <ShoppingCart size={19} />
             {totalItems > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 bg-[#facc15] text-black text-[9px] font-black w-[18px] h-[18px] rounded-full flex items-center justify-center border border-[#0a0a0a] shadow-md">
+              <span
+                className="absolute -top-0.5 -right-0.5 bg-primary text-white text-[9px] font-black w-[18px] h-[18px] rounded-full flex items-center justify-center border shadow-md"
+                style={{ borderColor: "var(--bg-color)" }}
+              >
                 {totalItems}
               </span>
             )}
@@ -137,7 +145,8 @@ export default function Navbar({ onOpenCart }: NavbarProps) {
 
           <button
             onClick={() => setOpen(!open)}
-            className="md:hidden p-2 text-white/50 hover:text-white transition-colors duration-300"
+            className="md:hidden p-2 hover:opacity-80 transition-colors duration-300 cursor-pointer"
+            style={{ color: "var(--title-color)" }}
           >
             {open ? <X size={20} /> : <Menu size={20} />}
           </button>
@@ -146,21 +155,30 @@ export default function Navbar({ onOpenCart }: NavbarProps) {
 
       {/* ── Mobile menu ── */}
       <div
-        className={`md:hidden overflow-hidden transition-all duration-300 ease-in-out border-t border-white/[0.06] bg-[#0a0a0a] ${
-          open ? "max-h-64 opacity-100 py-4" : "max-h-0 opacity-0 py-0"
-        }`}
+        className="md:hidden overflow-hidden transition-all duration-300 ease-in-out border-t border-stone-200/50"
+        style={{
+          maxHeight: open ? "16rem" : "0",
+          opacity: open ? "1" : "0",
+          paddingTop: open ? "1rem" : "0",
+          paddingBottom: open ? "1rem" : "0",
+          backgroundColor: "var(--bg-color)",
+        }}
       >
         <nav className="flex flex-col px-6 gap-5">
           {[
-            { href: "#sobre", label: "Sobre Nós" },
             { href: "#cardapio", label: "Cardápio" },
             { href: "#contato", label: "Contato" },
+            { href: "#sobre", label: "Sobre Nós" },
           ].map((link) => (
             <a
               key={link.href}
               href={link.href}
-              onClick={() => setOpen(false)}
-              className="text-white/50 text-[11px] font-bold uppercase tracking-[0.18em] hover:text-white py-1 transition-colors duration-200"
+              onClick={(e) => {
+                setOpen(false);
+                handleNavClick(e, link.href);
+              }}
+              className="text-[11px] font-bold uppercase tracking-[0.18em] hover:opacity-80 py-1 transition-all duration-200 cursor-pointer"
+              style={{ color: "color-mix(in srgb, var(--title-color) 60%, transparent)" }}
             >
               {link.label}
             </a>
@@ -170,7 +188,7 @@ export default function Navbar({ onOpenCart }: NavbarProps) {
             type="button"
             id="cart-button-mobile"
             onClick={() => { onOpenCart(); setOpen(false); }}
-            className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-white/10 bg-white/5 text-white font-bold hover:bg-white/10 transition-all duration-200 text-[11px] tracking-wider"
+            className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-stone-200 bg-stone-100 text-stone-700 font-bold hover:bg-stone-200 transition-all duration-200 text-[11px] tracking-wider cursor-pointer"
           >
             <ShoppingCart size={15} />
             {totalItems} item(ns) no carrinho
