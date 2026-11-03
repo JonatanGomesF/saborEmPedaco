@@ -23,10 +23,10 @@ export default function PromotionBanner() {
     const unsubscribeCatalog = subscribeMenuCatalog((cat) => setProducts(cat.products));
 
     window.addEventListener("storage", updateProducts);
-    window.addEventListener("yakinhome-menu-catalog-updated", updateProducts);
+    window.addEventListener("bomsabor-menu-catalog-updated", updateProducts);
     return () => {
       window.removeEventListener("storage", updateProducts);
-      window.removeEventListener("yakinhome-menu-catalog-updated", updateProducts);
+      window.removeEventListener("bomsabor-menu-catalog-updated", updateProducts);
       unsubscribeCatalog();
     };
   }, []);

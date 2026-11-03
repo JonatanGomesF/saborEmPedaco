@@ -1,8 +1,8 @@
-import { products, type Product, type ProductExtra } from "../data/products";
+import { products, type Product, type ProductExtra, type PizzaPrices } from "../data/products";
 import { getDefaultExtrasForProduct } from "../data/extras";
 import { supabase } from "../services/supabase";
 
-export type { ProductExtra };
+export type { ProductExtra, PizzaPrices };
 
 export type MenuCategory = {
   id: string;
@@ -23,9 +23,9 @@ export type MenuCatalog = {
   products: MenuProduct[];
 };
 
-export const MENU_CATALOG_STORAGE_KEY = "yakinhome_menu_catalog";
-export const MENU_CATALOG_EVENT = "yakinhome-menu-catalog-updated";
-const DEFAULT_CATEGORY_ID = "yakissobas";
+export const MENU_CATALOG_STORAGE_KEY = "bomsabor_menu_catalog_v2";
+export const MENU_CATALOG_EVENT = "bomsabor-menu-catalog-updated";
+const DEFAULT_CATEGORY_ID = "pizzas-salgadas";
 
 export function normalizeCatalog(catalog: MenuCatalog): MenuCatalog {
   return {
@@ -41,9 +41,11 @@ export function normalizeCatalog(catalog: MenuCatalog): MenuCatalog {
 
 export function getDefaultMenuCatalog(): MenuCatalog {
   const categories: MenuCategory[] = [
-    { id: "yakissobas", name: "Yakissobas", order: 0 },
-    { id: "marmitas", name: "Marmitas", order: 1 },
-    { id: "hot-sushi", name: "Hot & Sushi", order: 2 },
+    { id: "promocoes", name: "Promoções", order: 0 },
+    { id: "pizzas-salgadas", name: "Pizzas Tradicionais e Especiais", order: 1 },
+    { id: "pizzas-doces", name: "Pizzas Doces", order: 2 },
+    { id: "marmitex", name: "Disk Marmitex", order: 3 },
+    { id: "bebidas", name: "Bebidas", order: 4 },
   ];
   return normalizeCatalog({
     categories,
@@ -65,7 +67,6 @@ function notifyMenuCatalogUpdated(catalog: MenuCatalog) {
 
 /**
  * Retorna o cardápio atual do localStorage ou o padrão caso ainda não exista.
- * Importante: NÃO ressurge itens deletados! O que o usuário salvou é a verdade.
  */
 export function getMenuCatalog(): MenuCatalog {
   if (typeof localStorage === "undefined") return getDefaultMenuCatalog();
@@ -88,7 +89,7 @@ export function getMenuCatalog(): MenuCatalog {
 // ── BUS DE COMUNICAÇÃO LOCAL INSTANTÂNEA ENTRE ABAS (BROADCASTCHANNEL) ──
 const localBroadcast =
   typeof window !== "undefined" && "BroadcastChannel" in window
-    ? new BroadcastChannel("yakinhome_menu_catalog_bus")
+    ? new BroadcastChannel("bomsabor_menu_catalog_bus")
     : null;
 
 if (localBroadcast) {
@@ -133,8 +134,6 @@ export function saveLocalMenuCatalog(catalog: MenuCatalog, broadcastAcrossTabs =
 
 /**
  * Busca o cardápio mais recente do Supabase (nuvem) e atualiza o cache local.
- * Utiliza a tabela 'site_theme' (linha id: 2), que possui leitura pública (anon)
- * e escrita autenticada para administrador.
  */
 export async function fetchMenuCatalog(): Promise<MenuCatalog> {
   try {
@@ -146,12 +145,21 @@ export async function fetchMenuCatalog(): Promise<MenuCatalog> {
 
     if (!error && data?.theme_data) {
       const parsed = (data.theme_data.catalog || data.theme_data) as MenuCatalog;
-      if (Array.isArray(parsed?.categories) && Array.isArray(parsed?.products)) {
+      if (
+        Array.isArray(parsed?.categories) &&
+        Array.isArray(parsed?.products) &&
+        // Verifica se já é o cardápio novo (com pizzas e não yakissobas antigos)
+        parsed.categories.some((c) => c.id.includes("pizza") || c.id === "promocoes")
+      ) {
         return saveLocalMenuCatalog(parsed, false);
       }
     }
 
-    return getMenuCatalog();
+    // Se no Supabase ainda não estiver atualizado ou com dados antigos de yakissoba,
+    // retorna o novo catálogo padrão da Bom Sabor e salva no Supabase
+    const defaultCat = getDefaultMenuCatalog();
+    saveMenuCatalog(defaultCat).catch(() => {});
+    return defaultCat;
   } catch (error) {
     console.warn("Não foi possível carregar cardápio do Supabase:", error);
     return getMenuCatalog();
@@ -160,8 +168,6 @@ export async function fetchMenuCatalog(): Promise<MenuCatalog> {
 
 /**
  * Salva o cardápio tanto localmente quanto no Supabase.
- * Salva localmente primeiro para resposta instantânea na UI, depois sincroniza na nuvem
- * e dispara broadcast em tempo real para todos os clientes conectados.
  */
 export async function saveMenuCatalog(
   catalog: MenuCatalog
@@ -190,10 +196,8 @@ export async function saveMenuCatalog(
     remoteError = err?.message || String(err);
   }
 
-  // Notifica assinantes locais da aba
   notifySubscribers(normalized);
 
-  // Envia broadcast em tempo real via WebSocket do Supabase para todos os clientes conectados
   try {
     ensureRealtimeSubscription();
     if (globalRealtimeChannel) {
@@ -233,12 +237,11 @@ function ensureRealtimeSubscription() {
 
   try {
     globalRealtimeChannel = supabase
-      .channel("menu-catalog-realtime-bus", {
+      .channel("bomsabor-menu-catalog-realtime-bus", {
         config: {
           broadcast: { self: false },
         },
       })
-      // 1. Escuta Broadcast direto via WebSocket (instantâneo entre dispositivos)
       .on("broadcast", { event: "menu-catalog-updated" }, async (payload: any) => {
         const remoteCatalog = payload?.payload?.catalog;
         if (remoteCatalog && Array.isArray(remoteCatalog.categories) && Array.isArray(remoteCatalog.products)) {
@@ -249,7 +252,6 @@ function ensureRealtimeSubscription() {
           notifySubscribers(latest);
         }
       })
-      // 2. Escuta alterações no banco de dados Postgres (fallback se realtime DB ativo)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "site_theme" },
@@ -270,9 +272,6 @@ function ensureRealtimeSubscription() {
   }
 }
 
-/**
- * Registra um callback para ouvir alterações em tempo real do cardápio via Supabase
- */
 export function subscribeMenuCatalog(onChange: (catalog: MenuCatalog) => void) {
   subscribers.add(onChange);
   ensureRealtimeSubscription();
@@ -290,9 +289,6 @@ export function subscribeMenuCatalog(onChange: (catalog: MenuCatalog) => void) {
   };
 }
 
-/**
- * Redefine o cardápio para os itens originais de fábrica
- */
 export async function resetMenuCatalog(): Promise<MenuCatalog> {
   const defaultCatalog = getDefaultMenuCatalog();
   await saveMenuCatalog(defaultCatalog);

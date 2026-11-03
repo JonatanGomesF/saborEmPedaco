@@ -1,21 +1,58 @@
 import { useState, useEffect, useMemo } from "react";
 import type { Product, ProductExtra } from "../data/products";
 import { getDefaultExtrasForProduct } from "../data/extras";
-import { X, Plus, Minus, Check, ChevronRight } from "lucide-react";
+import { X, Plus, Minus, Check, ChevronRight, Pizza, Search, Sparkles } from "lucide-react";
 
 type Props = {
   open: boolean;
   product: Product | null;
+  allPizzas?: Product[];
+  initialHalfAndHalf?: boolean;
   onClose: () => void;
   onAddToCart: (product: any) => void;
 };
 
-export default function ProductModal({ open, product, onClose, onAddToCart }: Props) {
+type PizzaSize = "media" | "grande" | "familia";
+
+export default function ProductModal({
+  open,
+  product,
+  allPizzas = [],
+  initialHalfAndHalf = false,
+  onClose,
+  onAddToCart,
+}: Props) {
   const [quantity, setQuantity] = useState(1);
   const [observation, setObservation] = useState("");
   const [selectedExtras, setSelectedExtras] = useState<(string | number)[]>([]);
-  const [activeExtraCategory, setActiveExtraCategory] = useState("Adicionais");
   const [visible, setVisible] = useState(false);
+
+  // Estados específicos de Pizza
+  const [pizzaSize, setPizzaSize] = useState<PizzaSize>("grande");
+  const [isHalfAndHalf, setIsHalfAndHalf] = useState(false);
+  const [secondFlavor, setSecondFlavor] = useState<Product | null>(null);
+  const [secondFlavorSearch, setSecondFlavorSearch] = useState("");
+  const [selectedCrust, setSelectedCrust] = useState<"nenhuma" | "catupiry" | "cheddar" | "catupiry-original">("nenhuma");
+
+  const isPizza = Boolean(
+    product?.isPizza ||
+    product?.pizzaPrices ||
+    product?.categoryId?.includes("pizza") ||
+    product?.categoryId === "promocoes"
+  );
+
+  const availableSecondFlavors = useMemo(() => {
+    if (!isPizza) return [];
+    const search = secondFlavorSearch.toLowerCase().trim();
+    return allPizzas.filter((p) => {
+      if (product && p.id === product.id) return false;
+      if (!search) return true;
+      return (
+        p.name.toLowerCase().includes(search) ||
+        p.description.toLowerCase().includes(search)
+      );
+    });
+  }, [allPizzas, product, isPizza, secondFlavorSearch]);
 
   const productExtras: ProductExtra[] = useMemo(() => {
     if (!product) return [];
@@ -25,28 +62,28 @@ export default function ProductModal({ open, product, onClose, onAddToCart }: Pr
     return getDefaultExtrasForProduct(product.name).filter((e) => e.available !== false);
   }, [product]);
 
-  const extraCategories = useMemo(() => {
-    return Array.from(new Set(productExtras.map((e) => e.category?.trim() || "Adicionais")));
-  }, [productExtras]);
-
   useEffect(() => {
     if (open && product) {
       setQuantity(1);
       setObservation("");
       setSelectedExtras([]);
+      setPizzaSize("grande");
+      setIsHalfAndHalf(initialHalfAndHalf);
+      setSecondFlavor(null);
+      setSecondFlavorSearch("");
+      setSelectedCrust("nenhuma");
 
-      const initialExtras = product.extras !== undefined
-        ? product.extras.filter((e) => e.available !== false)
-        : getDefaultExtrasForProduct(product.name).filter((e) => e.available !== false);
+      // Auto-selecionar o 1º sabor da lista como segundo sabor caso comece em meio a meio
+      if (initialHalfAndHalf && allPizzas.length > 0) {
+        const other = allPizzas.find((p) => p.id !== product.id);
+        if (other) setSecondFlavor(other);
+      }
 
-      const cats = Array.from(new Set(initialExtras.map((e) => e.category?.trim() || "Adicionais")));
-      setActiveExtraCategory(cats[0] ?? "Adicionais");
-      // Small delay so CSS transition plays
       requestAnimationFrame(() => setVisible(true));
     } else {
       setVisible(false);
     }
-  }, [open, product]);
+  }, [open, product, initialHalfAndHalf, allPizzas]);
 
   if (!open || !product) return null;
 
@@ -58,148 +95,523 @@ export default function ProductModal({ open, product, onClose, onAddToCart }: Pr
 
   const isAvailable = product.available !== false;
 
+  // Cálculo de Preço Base
+  let basePrice = product.promotionalPrice ?? product.price;
+
+  let flavor1Price = basePrice;
+  let flavor2Price = basePrice;
+
+  if (isPizza) {
+    if (product.pizzaPrices) {
+      flavor1Price = product.pizzaPrices[pizzaSize] ?? product.price;
+    } else {
+      flavor1Price = product.promotionalPrice ?? product.price;
+    }
+
+    if (isHalfAndHalf && secondFlavor) {
+      if (secondFlavor.pizzaPrices) {
+        flavor2Price = secondFlavor.pizzaPrices[pizzaSize] ?? secondFlavor.price;
+      } else {
+        flavor2Price = secondFlavor.promotionalPrice ?? secondFlavor.price;
+      }
+      // Regra padrão de pizzarias no Brasil: Preço calculado pela metade de maior valor
+      basePrice = Math.max(flavor1Price, flavor2Price);
+    } else {
+      basePrice = flavor1Price;
+    }
+  }
+
+  // Preço de Borda Recheada
+  let crustPrice = 0;
+  let crustLabel = "";
+  if (selectedCrust === "catupiry") {
+    crustPrice = pizzaSize === "familia" ? 25.0 : 18.0;
+    crustLabel = `Borda Catupiry (+ R$ ${crustPrice.toFixed(2)})`;
+  } else if (selectedCrust === "cheddar") {
+    crustPrice = pizzaSize === "familia" ? 25.0 : 18.0;
+    crustLabel = `Borda Cheddar (+ R$ ${crustPrice.toFixed(2)})`;
+  } else if (selectedCrust === "catupiry-original") {
+    crustPrice = pizzaSize === "familia" ? 30.0 : 22.0;
+    crustLabel = `Borda Catupiry Original (+ R$ ${crustPrice.toFixed(2)})`;
+  }
+
+  // Preço dos adicionais extras selecionados
   const extrasPrice = productExtras
     .filter((e) => selectedExtras.includes(e.id))
     .reduce((t, e) => t + Number(e.price || 0), 0);
 
-  const basePrice = product.promotionalPrice ?? product.price;
-  const finalPrice = (basePrice + extrasPrice) * quantity;
+  const finalUnitPrice = basePrice + crustPrice + extrasPrice;
+  const finalPrice = finalUnitPrice * quantity;
 
   const handleClose = () => {
     setVisible(false);
     setTimeout(onClose, 250);
   };
 
+  const handleAddToCart = () => {
+    if (!isAvailable) return;
+
+    if (isPizza && isHalfAndHalf && !secondFlavor) {
+      alert("Por favor, selecione o 2º sabor da sua pizza meio a meio!");
+      return;
+    }
+
+    window.dispatchEvent(
+      new CustomEvent("add-to-cart-animation", {
+        detail: { x: window.innerWidth / 2, y: window.innerHeight - 80, image: product.image },
+      })
+    );
+
+    const sizeLabels: Record<PizzaSize, string> = {
+      media: "Média (6 fatias)",
+      grande: "Grande (8 fatias)",
+      familia: "Família (12 fatias)",
+    };
+
+    const finalItemName =
+      isPizza && isHalfAndHalf && secondFlavor
+        ? `Pizza Meio a Meio: 1/2 ${product.name.replace(/^\d+\.\s*/, "")} + 1/2 ${secondFlavor.name.replace(/^\d+\.\s*/, "")}`
+        : product.name;
+
+    const observationParts = [
+      isPizza && isHalfAndHalf && secondFlavor
+        ? `Sabores: 1/2 ${product.name} | 1/2 ${secondFlavor.name}`
+        : null,
+      crustLabel ? crustLabel : null,
+      observation.trim() ? observation.trim() : null,
+    ].filter(Boolean);
+
+    const chosenExtras = [
+      ...(crustLabel
+        ? [
+            {
+              id: `borda-${selectedCrust}`,
+              name: crustLabel,
+              price: crustPrice,
+              category: "Bordas Recheadas",
+            },
+          ]
+        : []),
+      ...productExtras.filter((e) => selectedExtras.includes(e.id)),
+    ];
+
+    onAddToCart({
+      ...product,
+      id: isPizza && isHalfAndHalf && secondFlavor
+        ? `meio-${product.id}-${secondFlavor.id}-${pizzaSize}-${Date.now()}`
+        : `${product.id}-${pizzaSize}`,
+      name: finalItemName,
+      size: isPizza ? sizeLabels[pizzaSize] : product.size,
+      quantity,
+      observation: observationParts.join(" • "),
+      extras: chosenExtras,
+      price: finalUnitPrice,
+    });
+
+    handleClose();
+  };
+
   return (
     <div
-      className={`fixed inset-0 z-[999] flex items-end md:items-center justify-center p-0 md:p-6 transition-all duration-250 ${visible ? "bg-black/70 backdrop-blur-sm" : "bg-black/0 pointer-events-none"
-        }`}
+      className={`fixed inset-0 z-[999] flex items-end md:items-center justify-center p-0 md:p-6 transition-all duration-250 ${
+        visible ? "bg-black/75 backdrop-blur-sm" : "bg-black/0 pointer-events-none"
+      }`}
       onClick={handleClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`bg-white w-full md:max-w-[520px] rounded-t-3xl md:rounded-2xl shadow-2xl overflow-hidden flex flex-col transition-all duration-300 max-h-[92vh] md:max-h-[88vh] ${visible
+        className={`bg-white w-full md:max-w-[560px] rounded-t-3xl md:rounded-3xl shadow-2xl overflow-hidden flex flex-col transition-all duration-300 max-h-[94vh] md:max-h-[90vh] ${
+          visible
             ? "translate-y-0 opacity-100 md:scale-100"
             : "translate-y-8 opacity-0 md:scale-95"
-          }`}
+        }`}
       >
-        {/* ── Image with gradient overlay ── */}
-        <div className="relative h-52 md:h-60 flex-shrink-0 bg-gray-100 overflow-hidden">
+        {/* ── Banner Superior / Imagem ── */}
+        <div className="relative h-44 sm:h-52 flex-shrink-0 bg-stone-100 overflow-hidden flex items-center justify-center">
           <img
             src={product.image}
             alt={product.name}
-            className="w-full h-full object-cover"
+            className="w-full h-full object-contain p-4 bg-gradient-to-b from-stone-50 to-stone-100"
           />
-          {/* Gradient bottom to white */}
-          <div className="absolute inset-0 bg-gradient-to-t from-white via-white/10 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-white via-transparent to-black/20" />
 
           {/* Close button */}
           <button
             onClick={handleClose}
-            className="absolute top-4 right-4 bg-black/40 hover:bg-black/70 text-white w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 cursor-pointer backdrop-blur-sm"
+            className="absolute top-4 right-4 bg-black/45 hover:bg-black/70 text-white w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 cursor-pointer backdrop-blur-sm shadow-md"
           >
-            <X size={16} />
+            <X size={17} />
           </button>
 
-          {/* Size + promo badge */}
-          <div className="absolute top-4 left-4 flex gap-2">
-            <span className="bg-black/50 backdrop-blur-sm text-white text-[10px] font-black px-3 py-1 rounded-full">
-              {product.size}
-            </span>
+          {/* Badges de Destaque */}
+          <div className="absolute top-4 left-4 flex flex-wrap gap-2">
+            {isPizza ? (
+              <span className="bg-[#008C45] text-white text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-md flex items-center gap-1">
+                <Pizza size={12} /> Pizza Artesanal
+              </span>
+            ) : (
+              <span className="bg-black/60 backdrop-blur-sm text-white text-[10px] font-black px-3 py-1 rounded-full">
+                {product.size}
+              </span>
+            )}
+
             {product.promotionActive && (
-              <span className="bg-primary text-white text-[10px] font-black px-3 py-1 rounded-full shadow-md">
+              <span className="bg-[#C5161D] text-white text-[10px] font-black px-3 py-1 rounded-full shadow-md">
                 PROMOÇÃO
               </span>
             )}
           </div>
         </div>
 
-        {/* ── Scrollable Body ── */}
-        <div className="flex-1 overflow-y-auto">
+        {/* ── Conteúdo Rolável ── */}
+        <div className="flex-1 overflow-y-auto divide-y divide-stone-100">
 
-          {/* Header */}
-          <div className="px-6 pt-3 pb-4 border-b border-gray-100">
+          {/* Cabeçalho do Produto */}
+          <div className="px-6 py-4 bg-white">
             <div className="flex items-start justify-between gap-3">
-              <h2 className="text-xl font-black text-gray-900 leading-snug">{product.name}</h2>
+              <div>
+                <h2 className="text-xl sm:text-2xl font-black text-stone-900 leading-snug">
+                  {product.name}
+                </h2>
+                <p className="text-xs sm:text-sm text-stone-500 mt-1 leading-relaxed">
+                  {product.description}
+                </p>
+              </div>
+
               <div className="text-right flex-shrink-0 pt-0.5">
                 {product.promotionActive ? (
                   <>
-                    <p className="text-xs text-gray-400 line-through">R$ {product.price.toFixed(2)}</p>
-                    <p className="text-lg font-black text-primary">R$ {product.promotionalPrice?.toFixed(2)}</p>
+                    <p className="text-xs text-stone-400 line-through">
+                      R$ {product.price.toFixed(2)}
+                    </p>
+                    <p className="text-xl font-black text-[#C5161D]">
+                      R$ {basePrice.toFixed(2)}
+                    </p>
                   </>
                 ) : (
-                  <p className="text-lg font-black text-gray-900">R$ {product.price.toFixed(2)}</p>
+                  <p className="text-xl font-black text-stone-900">
+                    R$ {basePrice.toFixed(2)}
+                  </p>
+                )}
+                {isPizza && (
+                  <span className="text-[10px] font-semibold text-stone-400 block mt-0.5">
+                    Tamanho {pizzaSize.toUpperCase()}
+                  </span>
                 )}
               </div>
             </div>
-            <p className="text-[13px] text-gray-500 mt-1 leading-relaxed">{product.description}</p>
+
             {!isAvailable && (
-              <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-red-50 px-3 py-2 text-red-700 text-xs font-black uppercase tracking-[0.16em]">
-                ESGOTADO
+              <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-red-50 px-3 py-1.5 text-red-700 text-xs font-black uppercase tracking-wider">
+                Esgotado no momento
               </div>
             )}
           </div>
 
-          {/* ── Extras section ── */}
-          {productExtras.length > 0 && (
-            <div className="px-6 py-4 border-b border-gray-100">
-              <div className="flex items-center justify-between mb-3 gap-3">
-                <h3 className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em]">
-                  Adicionais
-                </h3>
-                <span className="text-[10px] text-gray-400 font-semibold">Opcional</span>
+          {/* ── SEÇÃO EXCLUSIVA DE PIZZA: TAMANHOS & MEIO A MEIO ── */}
+          {isPizza && (
+            <div className="px-6 py-4 bg-stone-50/50 space-y-4">
+              
+              {/* 1. SELETOR DE TAMANHO (MÉDIA, GRANDE, FAMÍLIA) */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-[11px] font-black uppercase tracking-[0.18em] text-stone-500">
+                    1. Escolha o Tamanho
+                  </h3>
+                  <span className="text-[10px] text-stone-400 font-semibold">Obrigatório</span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { key: "media", label: "Média", fatias: "6 fatias • 30cm", price: product.pizzaPrices?.media ?? 47.9 },
+                      { key: "grande", label: "Grande", fatias: "8 fatias • 35cm", price: product.pizzaPrices?.grande ?? (product.promotionalPrice ?? product.price) },
+                      { key: "familia", label: "Família", fatias: "12 fatias • 45cm", price: product.pizzaPrices?.familia ?? 89.9 },
+                    ] as const
+                  ).map((sizeOpt) => {
+                    const isSelected = pizzaSize === sizeOpt.key;
+                    return (
+                      <button
+                        key={sizeOpt.key}
+                        type="button"
+                        onClick={() => setPizzaSize(sizeOpt.key)}
+                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer relative flex flex-col justify-between ${
+                          isSelected
+                            ? "bg-white border-[#C5161D] shadow-md ring-2 ring-[#C5161D]/10"
+                            : "bg-white/70 border-stone-200 hover:border-stone-300"
+                        }`}
+                      >
+                        {isSelected && (
+                          <div className="absolute top-2 right-2 w-4 h-4 rounded-full bg-[#C5161D] flex items-center justify-center text-white">
+                            <Check size={10} strokeWidth={3} />
+                          </div>
+                        )}
+                        <div>
+                          <p className={`font-black text-sm ${isSelected ? "text-[#C5161D]" : "text-stone-800"}`}>
+                            {sizeOpt.label}
+                          </p>
+                          <p className="text-[10px] text-stone-400 mt-0.5 leading-tight">
+                            {sizeOpt.fatias}
+                          </p>
+                        </div>
+                        <p className="text-xs font-black text-stone-900 mt-2">
+                          R$ {sizeOpt.price.toFixed(2)}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              {extraCategories.length > 1 && (
-                <div className="flex flex-wrap gap-2 mb-4">
-                  {extraCategories.map((category) => (
-                    <button
-                      key={category}
-                      type="button"
-                      onClick={() => setActiveExtraCategory(category)}
-                      className={`px-3 py-2 rounded-full text-[12px] font-semibold transition-all cursor-pointer ${
-                        activeExtraCategory === category
-                          ? "bg-primary text-white shadow-md shadow-orange-950/20"
-                          : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                      }`}
-                    >
-                      {category}
-                    </button>
-                  ))}
+              {/* 2. ESCOLHA DE TIPO: INTEIRA OU MEIO A MEIO */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-[11px] font-black uppercase tracking-[0.18em] text-stone-500">
+                    2. Sabores da Pizza
+                  </h3>
+                  <span className="text-[10px] font-bold text-[#008C45] bg-green-50 px-2 py-0.5 rounded-full border border-green-200">
+                    Meio a Meio em todos os tamanhos
+                  </span>
                 </div>
-              )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsHalfAndHalf(false);
+                      setSecondFlavor(null);
+                    }}
+                    className={`p-3 rounded-2xl border text-center transition-all cursor-pointer font-bold text-xs flex items-center justify-center gap-2 ${
+                      !isHalfAndHalf
+                        ? "bg-white border-[#C5161D] text-[#C5161D] shadow-sm ring-2 ring-[#C5161D]/10"
+                        : "bg-white border-stone-200 text-stone-600 hover:bg-stone-50"
+                    }`}
+                  >
+                    <span className="w-2.5 h-2.5 rounded-full bg-current" />
+                    <span>Inteira (1 Sabor)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsHalfAndHalf(true);
+                      if (!secondFlavor && allPizzas.length > 0) {
+                        const other = allPizzas.find((p) => p.id !== product.id);
+                        if (other) setSecondFlavor(other);
+                      }
+                    }}
+                    className={`p-3 rounded-2xl border text-center transition-all cursor-pointer font-bold text-xs flex items-center justify-center gap-2 ${
+                      isHalfAndHalf
+                        ? "bg-white border-[#C5161D] text-[#C5161D] shadow-sm ring-2 ring-[#C5161D]/10"
+                        : "bg-white border-stone-200 text-stone-600 hover:bg-stone-50"
+                    }`}
+                  >
+                    <Pizza size={14} />
+                    <span>Meio a Meio (2 Sabores)</span>
+                  </button>
+                </div>
+
+                {/* Submenu de seleção do 2º Sabor */}
+                {isHalfAndHalf && (
+                  <div className="mt-3 p-4 bg-white rounded-2xl border border-orange-200/80 shadow-sm space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-stone-800 flex items-center gap-1.5">
+                        <Sparkles size={14} className="text-amber-500" />
+                        <span>Escolha o 2º Sabor (1/2):</span>
+                      </span>
+                      {secondFlavor && (
+                        <span className="text-[11px] font-black text-[#C5161D] bg-red-50 px-2.5 py-0.5 rounded-full">
+                          {secondFlavor.name}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Barra de busca de sabores */}
+                    <div className="relative">
+                      <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
+                      <input
+                        type="text"
+                        value={secondFlavorSearch}
+                        onChange={(e) => setSecondFlavorSearch(e.target.value)}
+                        placeholder="Buscar sabor (ex: Calabresa, Marguerita, Frango...)"
+                        className="w-full pl-9 pr-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs outline-none focus:border-[#C5161D] focus:bg-white transition-all"
+                      />
+                      {secondFlavorSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setSecondFlavorSearch("")}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700"
+                        >
+                          <X size={12} />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Lista rápida de sabores rolável */}
+                    <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                      {availableSecondFlavors.length === 0 ? (
+                        <p className="text-xs text-stone-400 py-3 text-center">
+                          Nenhum sabor encontrado para "{secondFlavorSearch}"
+                        </p>
+                      ) : (
+                        availableSecondFlavors.map((flavor) => {
+                          const isSelected = secondFlavor?.id === flavor.id;
+                          const flavorPrice = flavor.pizzaPrices?.[pizzaSize] ?? flavor.price;
+                          return (
+                            <button
+                              key={flavor.id}
+                              type="button"
+                              onClick={() => setSecondFlavor(flavor)}
+                              className={`w-full p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                                isSelected
+                                  ? "bg-red-50/80 border-[#C5161D] text-[#C5161D] font-bold"
+                                  : "bg-stone-50/60 border-stone-100 hover:bg-stone-100 text-stone-700 font-medium"
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs leading-snug truncate">
+                                  {flavor.name}
+                                </p>
+                                <p className="text-[10px] text-stone-400 truncate mt-0.5">
+                                  {flavor.description}
+                                </p>
+                              </div>
+                              <div className="text-right flex-shrink-0">
+                                <span className="text-[11px] font-black text-stone-800 block">
+                                  R$ {flavorPrice.toFixed(2)}
+                                </span>
+                                {isSelected && (
+                                  <span className="text-[9px] font-black text-[#C5161D] uppercase">
+                                    Selecionado
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {/* Explicação da regra de preço no Meio a Meio */}
+                    {secondFlavor && (
+                      <div className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200/60 text-[11px] text-amber-900 leading-relaxed flex items-start gap-2">
+                        <span className="text-base leading-none">💡</span>
+                        <div>
+                          <p className="font-bold">Regra de Meio a Meio:</p>
+                          <p className="text-[10.5px] text-amber-800">
+                            1/2 {product.name} (R$ {flavor1Price.toFixed(2)}) + 1/2 {secondFlavor.name} (R$ {flavor2Price.toFixed(2)}).
+                            O valor cobrado é pelo sabor de maior valor:{" "}
+                            <strong className="text-stone-900">R$ {basePrice.toFixed(2)}</strong>.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* 3. BORDAS RECHEADAS OPCIONAIS */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-[11px] font-black uppercase tracking-[0.18em] text-stone-500">
+                    3. Borda Recheada (Opcional)
+                  </h3>
+                  <span className="text-[10px] text-stone-400 font-semibold">Escolha 1</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { key: "nenhuma", label: "Massa Tradicional", price: 0 },
+                      {
+                        key: "catupiry",
+                        label: "Borda Catupiry",
+                        price: pizzaSize === "familia" ? 25.0 : 18.0,
+                      },
+                      {
+                        key: "cheddar",
+                        label: "Borda Cheddar",
+                        price: pizzaSize === "familia" ? 25.0 : 18.0,
+                      },
+                      {
+                        key: "catupiry-original",
+                        label: "Borda Catupiry Original",
+                        price: pizzaSize === "familia" ? 30.0 : 22.0,
+                      },
+                    ] as const
+                  ).map((crustOpt) => {
+                    const isSelected = selectedCrust === crustOpt.key;
+                    return (
+                      <button
+                        key={crustOpt.key}
+                        type="button"
+                        onClick={() => setSelectedCrust(crustOpt.key)}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                          isSelected
+                            ? "bg-white border-[#008C45] ring-2 ring-[#008C45]/15 shadow-sm"
+                            : "bg-white border-stone-200 hover:bg-stone-50"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className={`text-xs font-black ${isSelected ? "text-[#008C45]" : "text-stone-800"}`}>
+                            {crustOpt.label}
+                          </span>
+                          {isSelected && (
+                            <span className="w-4 h-4 rounded-full bg-[#008C45] flex items-center justify-center text-white">
+                              <Check size={10} strokeWidth={3} />
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] font-bold text-stone-500 mt-1">
+                          {crustOpt.price > 0 ? `+ R$ ${crustOpt.price.toFixed(2)}` : "Sem custo extra"}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+            </div>
+          )}
+
+          {/* ── SEÇÃO DE ADICIONAIS EXTRAS (QUANDO HOUVER) ── */}
+          {productExtras.length > 0 && (
+            <div className="px-6 py-4 bg-white">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-[11px] font-black text-stone-500 uppercase tracking-[0.18em]">
+                  {isPizza ? "4. Adicionais Opcionais" : "Adicionais"}
+                </h3>
+                <span className="text-[10px] text-stone-400 font-semibold">Opcional</span>
+              </div>
 
               <div className="space-y-2">
                 {productExtras
-                  .filter((extra) => {
-                    if (extraCategories.length <= 1) return true;
-                    return (extra.category?.trim() || "Adicionais") === activeExtraCategory;
-                  })
+                  .filter((extra) => !extra.name.toLowerCase().includes("borda"))
                   .map((extra) => {
                     const isChecked = selectedExtras.includes(extra.id);
                     return (
                       <label
                         key={extra.id}
                         onClick={() => toggleExtra(extra.id)}
-                        className={`flex items-center justify-between rounded-xl p-3.5 cursor-pointer select-none transition-all duration-200 border ${
+                        className={`flex items-center justify-between rounded-xl p-3 cursor-pointer select-none transition-all duration-200 border ${
                           isChecked
-                            ? "border-primary bg-orange-50/60"
-                            : "border-gray-100 bg-gray-50/50 hover:border-gray-200"
+                            ? "border-[#C5161D] bg-red-50/50"
+                            : "border-stone-100 bg-stone-50/50 hover:border-stone-200"
                         }`}
                       >
                         <div className="flex items-center gap-3">
                           <div
                             className={`w-5 h-5 rounded-md flex items-center justify-center transition-all duration-200 shrink-0 ${
-                              isChecked ? "bg-primary" : "border border-gray-300 bg-white"
+                              isChecked ? "bg-[#C5161D]" : "border border-stone-300 bg-white"
                             }`}
                           >
                             {isChecked && <Check size={12} className="text-white stroke-3" />}
                           </div>
-                          <span className="text-[13px] font-semibold text-gray-700">{extra.name}</span>
+                          <span className="text-xs font-semibold text-stone-800">{extra.name}</span>
                         </div>
                         <span
-                          className={`text-[12px] font-bold ${
-                            Number(extra.price) > 0 ? "text-green-600" : "text-gray-400"
+                          className={`text-xs font-bold ${
+                            Number(extra.price) > 0 ? "text-green-700" : "text-stone-400"
                           }`}
                         >
                           {Number(extra.price) > 0 ? `+ R$ ${Number(extra.price).toFixed(2)}` : "Grátis"}
@@ -211,74 +623,65 @@ export default function ProductModal({ open, product, onClose, onAddToCart }: Pr
             </div>
           )}
 
-          {/* ── Observation ── */}
-          <div className="px-6 py-4">
-            <h3 className="text-[11px] font-black text-gray-400 uppercase tracking-[0.2em] mb-2">
+          {/* ── Observações ── */}
+          <div className="px-6 py-4 bg-white">
+            <h3 className="text-[11px] font-black text-stone-500 uppercase tracking-[0.18em] mb-2">
               Alguma observação?
             </h3>
             <textarea
               value={observation}
               onChange={(e) => setObservation(e.target.value)}
-              placeholder="Ex: sem cebola, pouco molho, bem temperado..."
-              className="w-full border border-gray-200 bg-gray-50 rounded-xl p-3 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 placeholder-gray-400 transition-all duration-200 resize-none"
+              placeholder="Ex: sem cebola na metade de calabresa, massa bem crocante, caprichar no orégano..."
+              className="w-full border border-stone-200 bg-stone-50 rounded-xl p-3 text-xs outline-none focus:border-[#C5161D] focus:ring-2 focus:ring-[#C5161D]/10 placeholder-stone-400 transition-all resize-none"
               rows={2}
             />
           </div>
         </div>
 
-        {/* ── Sticky Footer ── */}
-        <div className="px-6 py-4 border-t border-gray-100 bg-white flex items-center gap-3 flex-shrink-0 shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
-
-          {/* Quantity selector */}
-          <div className="flex items-center gap-2 bg-gray-100 rounded-xl p-1.5">
+        {/* ── Rodapé Fixo (Quantidade e Botão de Adicionar) ── */}
+        <div className="px-6 py-4 border-t border-stone-100 bg-white flex items-center gap-3 flex-shrink-0 shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
+          {/* Seletor de Quantidade */}
+          <div className="flex items-center gap-2 bg-stone-100 rounded-xl p-1.5">
             <button
               onClick={() => setQuantity(Math.max(1, quantity - 1))}
-              className="w-8 h-8 rounded-lg hover:bg-white flex items-center justify-center transition-all duration-200 text-gray-500 cursor-pointer active:scale-90"
+              className="w-8 h-8 rounded-lg hover:bg-white flex items-center justify-center transition-all text-stone-600 cursor-pointer active:scale-90"
             >
               <Minus size={14} />
             </button>
-            <span className="text-sm font-black px-2 text-gray-800 min-w-[1.5rem] text-center">
+            <span className="text-sm font-black px-2 text-stone-800 min-w-[1.5rem] text-center">
               {quantity}
             </span>
             <button
               onClick={() => setQuantity(quantity + 1)}
-              className="w-8 h-8 rounded-lg bg-primary hover:bg-primary-hover flex items-center justify-center transition-all duration-200 text-white cursor-pointer active:scale-90"
+              className="w-8 h-8 rounded-lg bg-[#C5161D] hover:bg-[#9B1015] flex items-center justify-center transition-all text-white cursor-pointer active:scale-90 shadow-xs"
             >
               <Plus size={14} />
             </button>
           </div>
 
-          {/* Add to cart button */}
+          {/* Botão de Adicionar */}
           <button
-            onClick={() => {
-              if (!isAvailable) return;
-              window.dispatchEvent(
-                new CustomEvent("add-to-cart-animation", {
-                  detail: { x: window.innerWidth / 2, y: window.innerHeight - 80, image: product.image },
-                })
-              );
-              onAddToCart({
-                ...product,
-                quantity,
-                observation,
-                extras: productExtras.filter((e) => selectedExtras.includes(e.id)),
-                price: basePrice + extrasPrice,
-              });
-              handleClose();
-            }}
+            onClick={handleAddToCart}
             disabled={!isAvailable}
-            className={`flex-1 py-3.5 px-5 rounded-xl font-black text-sm flex items-center justify-between transition-all duration-300 ${
+            className={`flex-1 py-3.5 px-5 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-between transition-all duration-300 ${
               isAvailable
-                ? "bg-primary hover:bg-primary-hover text-white shadow-lg shadow-orange-950/10 hover:shadow-orange-950/25 hover:-translate-y-0.5 active:scale-98 cursor-pointer group"
-                : "bg-gray-300 text-gray-500 cursor-not-allowed"
+                ? "bg-[#C5161D] hover:bg-[#9B1015] text-white shadow-lg shadow-red-900/20 hover:-translate-y-0.5 active:scale-98 cursor-pointer group"
+                : "bg-stone-300 text-stone-500 cursor-not-allowed"
             }`}
           >
-            <span>{isAvailable ? "Adicionar ao carrinho" : "Item pausado no momento"}</span>
+            <span>
+              {isAvailable
+                ? isPizza && isHalfAndHalf
+                  ? "Adicionar Meio a Meio"
+                  : "Adicionar ao carrinho"
+                : "Item indisponível"}
+            </span>
+
             {isAvailable && (
               <span className="flex items-center gap-1.5">
                 <span className="opacity-60 text-xs">•</span>
                 <span>R$ {finalPrice.toFixed(2)}</span>
-                <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform duration-200" />
+                <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
               </span>
             )}
           </button>

@@ -1,7 +1,7 @@
 import { supabase } from "../services/supabase";
 
-export const PRODUCT_AVAILABILITY_KEY = "yakinhome_product_availability";
-export const PRODUCT_AVAILABILITY_EVENT = "yakinhome-product-availability-updated";
+export const PRODUCT_AVAILABILITY_KEY = "bomsabor_product_availability";
+export const PRODUCT_AVAILABILITY_EVENT = "bomsabor-product-availability-updated";
 
 export type ProductAvailabilityMap = Record<number, boolean>;
 
@@ -13,7 +13,7 @@ type ProductAvailabilityRow = {
 // ── BUS DE COMUNICAÇÃO LOCAL INSTANTÂNEA ENTRE ABAS ──
 const localAvailabilityBroadcast =
   typeof window !== "undefined" && "BroadcastChannel" in window
-    ? new BroadcastChannel("yakinhome_availability_bus")
+    ? new BroadcastChannel("bomsabor_availability_bus")
     : null;
 
 if (localAvailabilityBroadcast) {
@@ -141,7 +141,7 @@ function ensureAvailabilityChannel() {
 
   try {
     globalAvailabilityChannel = supabase
-      .channel("product-availability-bus", {
+      .channel("bomsabor-availability-bus", {
         config: { broadcast: { self: false } },
       })
       .on("broadcast", { event: "availability-updated" }, async (payload: any) => {

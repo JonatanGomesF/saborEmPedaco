@@ -17,14 +17,14 @@ export type DeliverySettings = {
 const DEFAULT_SETTINGS: DeliverySettings = {
   baseFee: 0,
   freeDistanceKm: 1,
-  storeAddress: "",
-  storeCep: "13310200",
+  storeAddress: "R. Cecília M. de Mattos, 819-881 - Jardim Sao Jose, Itu - SP",
+  storeCep: "13301440",
   rules: [
-    { id: 1, minKm: 1, maxKm: 1, fee: 3, label: "Acima de 1km" },
-    { id: 2, minKm: 2, maxKm: 3, fee: 4, label: "Acima de 3km" },
-    { id: 3, minKm: 4, maxKm: 4, fee: 6, label: "Acima de 4km" },
-    { id: 4, minKm: 5, maxKm: 6, fee: 9, label: "Acima de 5km" },
-    { id: 5, minKm: 7, maxKm: null, fee: 12, label: "Acima de 7km" },
+    { id: 1, minKm: 1, maxKm: 1, fee: 3, label: "Até 1km" },
+    { id: 2, minKm: 2, maxKm: 3, fee: 5, label: "Até 3km" },
+    { id: 3, minKm: 4, maxKm: 5, fee: 7, label: "Até 5km" },
+    { id: 4, minKm: 6, maxKm: 8, fee: 10, label: "Até 8km" },
+    { id: 5, minKm: 9, maxKm: null, fee: 14, label: "Acima de 8km" },
   ],
 };
 

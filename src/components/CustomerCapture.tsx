@@ -31,7 +31,7 @@ export default function CustomerCapture() {
       }
 
       alert(
-        "Cadastro realizado! Você receberá promoções do Sabor da Praia Delivery 🍽️"
+        "Cadastro realizado! Você receberá promoções do Bom Sabor restaurante 🍕"
       );
 
       setName("");
@@ -45,7 +45,7 @@ export default function CustomerCapture() {
   };
 
   return (
-    <section className="bg-primary text-white py-12">
+    <section className="bg-[#C5161D] text-white py-12">
       <div className="max-w-2xl mx-auto px-6 text-center">
         <h2 className="text-3xl font-extrabold">
           🎁 Receba Promoções Exclusivas
@@ -53,7 +53,7 @@ export default function CustomerCapture() {
 
         <p className="mt-3">
           Cadastre seu WhatsApp e receba cupons,
-          descontos e novidades do Sabor da Praia Delivery.
+          descontos e novidades do Bom Sabor restaurante.
         </p>
 
         <div className="mt-6 flex flex-col gap-3">
@@ -64,27 +64,25 @@ export default function CustomerCapture() {
             onChange={(e) =>
               setName(e.target.value)
             }
-            className="p-3 rounded-xl text-black"
+            className="p-3 rounded-xl text-black bg-white"
           />
 
           <input
-            type="tel"
-            placeholder="Seu WhatsApp"
+            type="text"
+            placeholder="Seu WhatsApp (com DDD)"
             value={phone}
             onChange={(e) =>
               setPhone(e.target.value)
             }
-            className="p-3 rounded-xl text-black"
+            className="p-3 rounded-xl text-black bg-white"
           />
 
           <button
             onClick={saveCustomer}
             disabled={loading}
-            className="bg-green-500 hover:bg-green-600 py-3 rounded-xl font-bold"
+            className="bg-[#008C45] hover:bg-[#007037] text-white font-bold p-3 rounded-xl transition duration-300 disabled:opacity-50 cursor-pointer"
           >
-            {loading
-              ? "Salvando..."
-              : "Quero Receber Promoções"}
+            {loading ? "Cadastrando..." : "Quero receber promoções"}
           </button>
         </div>
       </div>

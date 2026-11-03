@@ -1,8 +1,8 @@
-import { Trash2, Plus, Minus, ShoppingCart, ArrowLeft } from "lucide-react";
+import { Trash2, Plus, Minus, ShoppingCart, ArrowLeft, Pizza } from "lucide-react";
 import { smoothScrollTo } from "../lib/smoothScroll";
 
 type CartItem = {
-  id: number;
+  id: number | string;
   name: string;
   price: number;
   quantity: number;
@@ -20,9 +20,9 @@ type CartItem = {
 
 type CartProps = {
   items: CartItem[];
-  increaseQuantity: (id: number) => void;
-  decreaseQuantity: (id: number) => void;
-  removeItem: (id: number) => void;
+  increaseQuantity: (id: number | string) => void;
+  decreaseQuantity: (id: number | string) => void;
+  removeItem: (id: number | string) => void;
   onClose: () => void;
   onCheckout: () => void;
 };
@@ -45,7 +45,7 @@ export default function Cart({
       {/* Header */}
       <div className="p-6 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-orange-50 flex items-center justify-center text-primary">
+          <div className="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center text-primary">
             <ShoppingCart className="w-5 h-5" />
           </div>
           <div>
@@ -69,11 +69,11 @@ export default function Cart({
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         {items.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-4">
-            <span className="text-5xl animate-bounce">🍽️</span>
+            <span className="text-5xl animate-bounce">🍕</span>
             <div className="space-y-1.5">
               <h3 className="font-extrabold text-gray-700">Seu carrinho está vazio</h3>
               <p className="text-xs text-gray-400 max-w-[240px]">
-                Adicione porções e pratos deliciosos do nosso cardápio para começar.
+                Adicione pizzas artesanais e pratos deliciosos do nosso cardápio para começar.
               </p>
             </div>
             <button
@@ -81,7 +81,7 @@ export default function Cart({
                 onClose();
                 smoothScrollTo("cardapio", { duration: 1200, offset: -70 });
               }}
-              className="px-6 py-2.5 bg-orange-50 text-primary rounded-xl text-xs font-black hover:bg-orange-100 transition-colors duration-300 cursor-pointer"
+              className="px-6 py-2.5 bg-red-50 text-primary rounded-xl text-xs font-black hover:bg-red-100 transition-colors duration-300 cursor-pointer"
             >
               Ver Cardápio
             </button>
@@ -90,10 +90,10 @@ export default function Cart({
           items.map((item) => (
             <div
               key={item.id}
-              className="group border border-gray-100 rounded-3xl p-3 flex gap-3 bg-white hover:border-orange-200 transition-all duration-300 shadow-sm"
+              className="group border border-gray-100 rounded-3xl p-3 flex gap-3 bg-white hover:border-red-200 transition-all duration-300 shadow-sm"
             >
               {/* Product Thumbnail */}
-              <div className="w-14 h-14 rounded-2xl overflow-hidden bg-gray-50 flex-shrink-0 relative">
+              <div className="w-14 h-14 rounded-2xl overflow-hidden bg-gray-50 flex-shrink-0 relative border border-gray-100 flex items-center justify-center">
                 <img
                   src={item.image}
                   alt={item.name}
@@ -106,11 +106,16 @@ export default function Cart({
                 <div>
                   <div className="flex justify-between items-start gap-1">
                     <div>
-                      <h4 className="font-extrabold text-sm text-gray-800 group-hover:text-primary transition-colors duration-200">
+                      {item.name.includes("Meio a Meio") && (
+                        <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full mb-1">
+                          <Pizza size={10} /> Meio a Meio
+                        </span>
+                      )}
+                      <h4 className="font-extrabold text-sm text-gray-800 group-hover:text-primary transition-colors duration-200 leading-snug">
                         {item.name}
                       </h4>
                       {item.size && (
-                        <span className="inline-block text-[9px] font-black uppercase text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded mt-0.5">
+                        <span className="inline-block text-[9px] font-black uppercase text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded mt-0.5">
                           {item.size}
                         </span>
                       )}
@@ -118,7 +123,7 @@ export default function Cart({
                     
                     <button
                       onClick={() => removeItem(item.id)}
-                      className="text-gray-400 hover:text-primary p-1 rounded-lg hover:bg-orange-50 transition-all duration-200 cursor-pointer"
+                      className="text-gray-400 hover:text-primary p-1 rounded-lg hover:bg-red-50 transition-all duration-200 cursor-pointer"
                     >
                       <Trash2 size={16} />
                     </button>
@@ -126,7 +131,7 @@ export default function Cart({
 
                   {/* Extras list inside cart */}
                   {item.extras && item.extras.length > 0 && (
-                    <div className="text-[10px] text-green-600 font-semibold mt-1.5 space-y-0.5 bg-green-50/50 p-2 rounded-lg border border-green-100/30">
+                    <div className="text-[10px] text-green-700 font-semibold mt-1.5 space-y-0.5 bg-green-50/70 p-2 rounded-lg border border-green-100">
                       {item.extras.map((extra) => (
                         <div key={extra.id} className="flex justify-between">
                           <span>+ {extra.name}</span>
@@ -138,8 +143,8 @@ export default function Cart({
 
                   {/* Observations */}
                   {item.observation && (
-                    <div className="text-[10px] text-gray-400 italic mt-1.5 bg-gray-50 p-1.5 rounded border border-gray-100/50">
-                      Obs: {item.observation}
+                    <div className="text-[10px] text-gray-500 italic mt-1.5 bg-gray-50 p-1.5 rounded border border-gray-100">
+                      {item.observation}
                     </div>
                   )}
                 </div>
@@ -164,7 +169,7 @@ export default function Cart({
 
                     <button
                       onClick={() => increaseQuantity(item.id)}
-                      className="w-7 h-7 rounded-lg bg-primary hover:bg-primary-hover text-white font-bold flex items-center justify-center transition-all duration-200 active:scale-90 cursor-pointer shadow-sm shadow-orange-500/20"
+                      className="w-7 h-7 rounded-lg bg-primary hover:bg-primary-hover text-white font-bold flex items-center justify-center transition-all duration-200 active:scale-90 cursor-pointer shadow-sm shadow-red-500/20"
                     >
                       <Plus size={12} />
                     </button>
@@ -196,7 +201,7 @@ export default function Cart({
 
           <button
             onClick={onCheckout}
-            className="w-full bg-primary hover:bg-primary-hover text-white py-3.5 px-5 rounded-2xl font-black text-center shadow-lg shadow-orange-500/25 active:scale-98 transition-all duration-300 cursor-pointer text-sm md:text-sm flex justify-center items-center gap-2 group relative overflow-hidden"
+            className="w-full bg-primary hover:bg-primary-hover text-white py-3.5 px-5 rounded-2xl font-black text-center shadow-lg shadow-red-500/25 active:scale-98 transition-all duration-300 cursor-pointer text-sm md:text-sm flex justify-center items-center gap-2 group relative overflow-hidden"
           >
             <span>Finalizar pedido</span>
             <span className="opacity-30">•</span>

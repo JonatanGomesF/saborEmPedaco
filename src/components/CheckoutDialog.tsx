@@ -31,7 +31,7 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem("yakinhome_delivery_settings");
+      const raw = localStorage.getItem("bomsabor_delivery_settings") || localStorage.getItem("yakinhome_delivery_settings");
       if (raw) {
         const parsed = JSON.parse(raw) as DeliverySettings;
         setSettings(parsed);
@@ -184,7 +184,7 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
       console.error("Erro ao salvar pedido:", error);
     }
 
-    let msg = `*NOVO PEDIDO - SABOR DA PRAIA*\n\n`;
+    let msg = `*NOVO PEDIDO - BOM SABOR RESTAURANTE*\n\n`;
 
     msg += `*Nome:* ${name}\n`;
     msg += `*WhatsApp:* ${phone}\n`;
@@ -235,7 +235,7 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
       msg += ` (troco para R$ ${troco})`;
     }
 
-    const url = `https://wa.me/553599212311?text=${encodeURIComponent(msg)}`;
+    const url = `https://wa.me/5511973288608?text=${encodeURIComponent(msg)}`;
 
     setIsSending(false);
     setIsSuccess(true);

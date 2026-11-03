@@ -31,7 +31,7 @@ export interface ThemeSettings {
   aboutLeftDesc: string;
   aboutRightTitle: string;
   aboutRightDesc: string;
-  aboutImages: string[]; // 5 imagens circulares
+  aboutImages: string[];
 
   // Seção Banner Meio (Parallax)
   middleTitle: string;
@@ -53,40 +53,40 @@ export interface ThemeSettings {
 }
 
 export const defaultThemeSettings: ThemeSettings = {
-  primaryColor: "#FF7A00",
-  primaryHover: "#E85D04",
+  primaryColor: "#C5161D",
+  primaryHover: "#9B1015",
   bgColor: "#FFFFFF",
-  darkBgColor: "#0B192C",
-  titleColor: "#0C2340",
-  subtitleColor: "#FF7A00",
+  darkBgColor: "#18181B",
+  titleColor: "#1C1917",
+  subtitleColor: "#008C45",
   bodyTextColor: "#334155",
   lightTextColor: "#FFFFFF",
   fontFamily: "'Montserrat', sans-serif",
-  heroTitle: "Sabor da Praia",
-  heroBadge: "SABOR • QUALIDADE • BOM ATENDIMENTO",
-  heroTagline: "O autêntico sabor do litoral, Refeições, Porções,\nYakisobas e muito mais!\n\nTudo feito na Hora e com muito carinho!",
+  heroTitle: "Bom Sabor restaurante",
+  heroBadge: "PIZZARIA & RESTAURANTE • ITUS - SP",
+  heroTagline: "O autêntico sabor da pizza artesanal e pratos especiais!\nMassas frescas, ingredientes selecionados e entrega quentinha na sua casa.",
   heroButtonText: "Ver Cardápio",
   heroButtonWhatsappText: "Pedir no WhatsApp",
-  heroWhatsappLink: "https://wa.me/553599212311",
+  heroWhatsappLink: "https://wa.me/5511973288608",
   heroBgImage: "",
-  aboutTitle: "Sobre o Sabor da Praia",
+  aboutTitle: "Sobre o Bom Sabor restaurante",
   aboutText:
-    "O Sabor da Praia nasceu com a paixão de levar a melhor gastronomia, pratos saborosos e porções generosas até a sua mesa.\nTudo é preparado na hora com muita qualidade e ingredientes frescos e selecionados, tempero especial que faz você sempre querer mais!",
-  aboutLeftTitle: "PREPARO ARTESANAL",
-  aboutLeftDesc: "Feito na hora com técnica e ingredientes frescos para o ponto e sabor perfeitos.",
-  aboutRightTitle: "QUALIDADE & SABOR",
-  aboutRightDesc: "Receitas saborosas e selecionadas para encantar seu paladar em cada porção.",
+    "O Bom Sabor Restaurante e Pizzaria é tradição em sabor e qualidade. Preparamos pizzas de massa artesanal crocante, recheios generosos e pratos executivos com receitas que conquistam a cada garfada e cada fatia.\nVenha nos visitar ou receba no conforto da sua casa!",
+  aboutLeftTitle: "MASSA ARTESANAL & FORNO",
+  aboutLeftDesc: "Massa leve de fermentação cuidadosa, assada no ponto com queijo derretido e recheios caprichados.",
+  aboutRightTitle: "QUALIDADE & TRADIÇÃO",
+  aboutRightDesc: "Ingredientes selecionados do dia, molho de tomate temperado e o melhor Catupiry.",
   aboutImages: [],
-  middleTitle: "SABOR, QUALIDADE E BOM ATENDIMENTO",
+  middleTitle: "SABOR, QUALIDADE E TRADIÇÃO EM ITU",
   middleSubtitle:
-    "Nossas porções, pratos especiais e opções do cardápio são preparadas com ingredientes selecionados e muito carinho. Peça agora e surpreenda-se!",
-  middleButtonText: "CONHEÇA NOSSO CARDÁPIO",
+    "Pizzas com mais de 50 sabores salgados e doces, opção meio a meio para todos os tamanhos, bordas recheadas e muito mais!",
+  middleButtonText: "ESCOLHER MINHA PIZZA",
   middleBgImage: "",
   contactTitle: "CONTATO & ATENDIMENTO",
-  contactSubtitle: "Sabor da Praia • Delivery & Retirada",
-  contactPhone: "(35) 9921-2311",
-  contactHours: "Ter - Sex: 17h45 às 23h45\nSáb & Dom: 15h às 00h",
-  footerCopy: "© 2026 SABOR DA PRAIA. TODOS OS DIREITOS RESERVADOS.",
+  contactSubtitle: "Bom Sabor Restaurante • Delivery & Retirada",
+  contactPhone: "(11) 97328-8608",
+  contactHours: "Ter - Domingo: 18h às 23h30\nAlmoço: 11h às 14h30",
+  footerCopy: "© 2026 BOM SABOR RESTAURANTE. TODOS OS DIREITOS RESERVADOS.",
   customCss: "",
 };
 
@@ -99,13 +99,16 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | null>(null);
 
+const THEME_STORAGE_KEY = "bomsabor-theme-settings";
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<ThemeSettings>(() => {
-    const saved = localStorage.getItem("sabor-praia-theme-settings") || localStorage.getItem("sabor-porcao-theme-settings") || localStorage.getItem("yakinhome-theme-settings");
+    if (typeof localStorage === "undefined") return defaultThemeSettings;
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
     if (saved) {
       try {
         return { ...defaultThemeSettings, ...JSON.parse(saved) };
-      } catch (e) {
+      } catch {
         return defaultThemeSettings;
       }
     }
@@ -115,7 +118,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   // Injetar estilos dinamicamente
   const applyStyles = (theme: ThemeSettings) => {
-    // 1. Variáveis de Cores e Fontes
     let styleVarsEl = document.getElementById("dynamic-theme-vars");
     if (!styleVarsEl) {
       styleVarsEl = document.createElement("style");
@@ -141,7 +143,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       }
     `;
 
-    // 2. CSS Customizado livre
     let styleCssEl = document.getElementById("dynamic-theme-css");
     if (!styleCssEl) {
       styleCssEl = document.createElement("style");
@@ -163,10 +164,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       if (!error && data?.theme_data) {
         const mergedSettings = { ...defaultThemeSettings, ...data.theme_data };
         setSettings(mergedSettings);
-        localStorage.setItem("sabor-praia-theme-settings", JSON.stringify(mergedSettings));
+        localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(mergedSettings));
         applyStyles(mergedSettings);
       } else {
-        // Fallback local se não achar no supabase (por exemplo, se a tabela ainda não existir)
         applyStyles(settings);
       }
     } catch (err) {
@@ -181,7 +181,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     loadTheme();
   }, []);
 
-  // Forçar atualização do estilo sempre que as configurações locais mudarem
   useEffect(() => {
     applyStyles(settings);
   }, [settings]);
@@ -189,7 +188,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const updateSettings = async (newSettings: Partial<ThemeSettings>) => {
     const updated = { ...settings, ...newSettings };
     setSettings(updated);
-    localStorage.setItem("sabor-praia-theme-settings", JSON.stringify(updated));
+    localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(updated));
     applyStyles(updated);
 
     try {

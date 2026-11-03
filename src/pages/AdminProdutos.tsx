@@ -29,13 +29,13 @@ export default function AdminProdutos() {
 
     window.addEventListener("storage", updateProducts);
     window.addEventListener("storage", updateAvailability);
-    window.addEventListener("yakinhome-menu-catalog-updated", updateProducts);
+    window.addEventListener("bomsabor-menu-catalog-updated", updateProducts);
     window.addEventListener(PRODUCT_AVAILABILITY_EVENT, updateAvailability);
 
     return () => {
       window.removeEventListener("storage", updateProducts);
       window.removeEventListener("storage", updateAvailability);
-      window.removeEventListener("yakinhome-menu-catalog-updated", updateProducts);
+      window.removeEventListener("bomsabor-menu-catalog-updated", updateProducts);
       window.removeEventListener(PRODUCT_AVAILABILITY_EVENT, updateAvailability);
       unsubscribeAvailability();
       unsubscribeCatalog();

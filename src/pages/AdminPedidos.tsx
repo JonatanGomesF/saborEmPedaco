@@ -104,7 +104,7 @@ const speakAlert = () => {
   try {
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance("Novo pedido Sabor da Praia Delivery");
+      const utterance = new SpeechSynthesisUtterance("Novo pedido Bom Sabor restaurante");
       utterance.lang = "pt-BR";
       utterance.rate = 1.0;
       utterance.pitch = 1.1;
@@ -130,7 +130,7 @@ function money(value: number) {
 function formatOrderReceipt(order: Order) {
   const createdAt = order.created_at ? new Date(order.created_at) : new Date();
   const lines = [
-    "SABOR DA PRAIA DELIVERY",
+    "BOM SABOR RESTAURANTE",
     "NOVO PEDIDO",
     "------------------------------",
     `Pedido: #${order.id}`,

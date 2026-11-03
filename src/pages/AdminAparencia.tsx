@@ -563,7 +563,7 @@ export default function AdminAparencia() {
                     placeholder="Cole a URL da imagem aqui"
                     className="w-full px-3 py-2 rounded-lg border border-white/[0.08] bg-white/[0.02] text-white text-xs outline-none focus:border-white/20 transition-all"
                   />
-                  <p className="text-white/25 text-[9px]">Padrão: Deixe em branco para usar o fundo original da Yakissobaria.</p>
+                  <p className="text-white/25 text-[9px]">Padrão: Deixe em branco para usar o fundo original da Pizzaria.</p>
                 </div>
 
                 {/* Banner Meio Parallax */}
@@ -576,7 +576,7 @@ export default function AdminAparencia() {
                     placeholder="Cole a URL da imagem aqui"
                     className="w-full px-3 py-2 rounded-lg border border-white/[0.08] bg-white/[0.02] text-white text-xs outline-none focus:border-white/20 transition-all"
                   />
-                  <p className="text-white/25 text-[9px]">Padrão: Deixe em branco para usar a imagem de yakisoba de fundo padrão.</p>
+                  <p className="text-white/25 text-[9px]">Padrão: Deixe em branco para usar a imagem de pizza de fundo padrão.</p>
                 </div>
 
                 <div className="h-px bg-white/[0.06] my-4" />
@@ -584,7 +584,7 @@ export default function AdminAparencia() {
                 {/* Fileira de Imagens do Sobre Nós */}
                 <div className="space-y-3">
                   <h4 className="text-primary font-bold text-xs">Fileira de Imagens da Seção "Sobre Nós" (5 Pratos Circulares)</h4>
-                  <p className="text-white/20 text-[9px]">Selecione links de imagens para substituir as 5 fotos dos yakisobas na seção Sobre Nós do site original. Deixe vazios para usar as originais.</p>
+                  <p className="text-white/20 text-[9px]">Selecione links de imagens para substituir as fotos na seção Sobre Nós do site. Deixe vazios para usar as originais.</p>
                   
                   <div className="space-y-3.5">
                     {[0, 1, 2, 3, 4].map((idx) => (

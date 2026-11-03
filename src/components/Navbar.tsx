@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
-import { Menu, X, ShoppingCart, UtensilsCrossed, Heart } from "lucide-react";
+import { Menu, X, ShoppingCart, Pizza } from "lucide-react";
 import { useCart } from "../context/CartContext";
-import { useTheme } from "../context/ThemeContext";
 import logoImg from "../assets/logo.png";
 import { smoothScrollTo } from "../lib/smoothScroll";
 
@@ -13,7 +12,6 @@ export default function Navbar({ onOpenCart }: NavbarProps) {
   const [open, setOpen] = useState(false);
   const { totalItems } = useCart();
   const [animateCart, setAnimateCart] = useState(false);
-  const { settings } = useTheme();
 
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     if (href.startsWith("#")) {
@@ -38,24 +36,24 @@ export default function Navbar({ onOpenCart }: NavbarProps) {
 
   return (
     <header
-      className="sticky top-0 z-50 backdrop-blur-md border-b border-stone-200/50 shadow-sm font-sans-montserrat transition-colors duration-300"
+      className="sticky top-0 z-50 backdrop-blur-md border-b border-stone-200/60 shadow-xs font-sans-montserrat transition-colors duration-300"
       style={{
-        backgroundColor: "color-mix(in srgb, var(--bg-color) 95%, transparent)",
+        backgroundColor: "rgba(255, 255, 255, 0.96)",
         color: "var(--body-text-color)",
       }}
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-[68px] flex items-center justify-between">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-[72px] flex items-center justify-between">
 
         {/* ── Logo ── */}
         <a
           href="/"
           onClick={handleLogoClick}
-          className="flex items-center gap-2.5 sm:gap-3 transition-all duration-300 hover:opacity-90 active:scale-95 group cursor-pointer"
+          className="flex items-center gap-2.5 sm:gap-3 transition-all duration-300 hover:opacity-95 active:scale-95 group cursor-pointer"
         >
           <img
             src={logoImg}
-            alt={settings.heroTitle}
-            className="w-11 h-11 sm:w-12 sm:h-12 object-contain rounded-xl shadow-sm border border-orange-500/30 bg-white p-0.5 flex-shrink-0"
+            alt="Bom Sabor Restaurante"
+            className="w-12 h-12 sm:w-13 sm:h-13 object-contain rounded-full shadow-sm border border-red-500/20 bg-white p-0.5 flex-shrink-0"
           />
 
           {/* Nome e Slogan Pill */}
@@ -64,40 +62,22 @@ export default function Navbar({ onOpenCart }: NavbarProps) {
               className="font-black text-base sm:text-lg tracking-tight"
               style={{
                 fontFamily: "var(--font-family)",
-                color: "var(--title-color)",
               }}
             >
-              {settings.heroTitle.toLowerCase().includes("sabor da praia") ? (
-                <>
-                  <span className="text-[#0C2340]">Sabor</span>{" "}
-                  <span className="text-[#FF7A00]">da Praia</span>
-                </>
-              ) : settings.heroTitle.includes("&") ? (
-                <>
-                  <span>{settings.heroTitle.split("&")[0].trim()}</span>{" "}
-                  <span style={{ color: "var(--primary-color)" }}>&</span>{" "}
-                  <span>{settings.heroTitle.split("&").slice(1).join("&").trim()}</span>
-                </>
-              ) : (
-                settings.heroTitle
-              )}
+              <span className="text-[#C5161D]">Bom Sabor</span>{" "}
+              <span className="text-[#008C45]">restaurante</span>
             </span>
 
-            {/* Badge Pill idêntica à logo oficial */}
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0A1A2F] border border-white/10 shadow-xs select-none">
-              <UtensilsCrossed size={9} className="text-[#FF7A00] flex-shrink-0" strokeWidth={2.5} />
-              <span className="text-[6.5px] sm:text-[7.5px] font-black tracking-[0.12em] uppercase text-white leading-none">
-                SABOR
+            {/* Badge Pizzaria e Restaurante Itu */}
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#18181B] border border-stone-800 shadow-xs select-none">
+              <Pizza size={9} className="text-[#C5161D] flex-shrink-0" strokeWidth={2.5} />
+              <span className="text-[7px] sm:text-[8px] font-black tracking-[0.14em] uppercase text-white leading-none">
+                PIZZARIA &amp; RESTAURANTE
               </span>
-              <span className="w-1 h-1 rounded-full bg-[#FF7A00] flex-shrink-0" />
-              <span className="text-[6.5px] sm:text-[7.5px] font-black tracking-[0.12em] uppercase text-white leading-none">
-                QUALIDADE
+              <span className="w-1 h-1 rounded-full bg-[#008C45] flex-shrink-0" />
+              <span className="text-[7px] sm:text-[8px] font-black tracking-[0.14em] uppercase text-stone-300 leading-none">
+                ITU - SP
               </span>
-              <span className="w-1 h-1 rounded-full bg-[#FF7A00] flex-shrink-0" />
-              <span className="text-[6.5px] sm:text-[7.5px] font-black tracking-[0.12em] uppercase text-white leading-none">
-                BOM ATENDIMENTO
-              </span>
-              <Heart size={8} className="text-[#FF7A00] fill-[#FF7A00] flex-shrink-0" />
             </span>
           </span>
         </a>
@@ -113,10 +93,9 @@ export default function Navbar({ onOpenCart }: NavbarProps) {
               key={link.href}
               href={link.href}
               onClick={(e) => handleNavClick(e, link.href)}
-              className="text-[11px] font-bold uppercase tracking-[0.18em] relative py-2 transition-colors duration-300 cursor-pointer
-                         after:absolute after:bottom-0 after:left-1/2 after:-translate-x-1/2 after:h-[1px] after:w-0
-                         hover:after:w-full after:bg-primary after:transition-all after:duration-300"
-              style={{ color: "color-mix(in srgb, var(--title-color) 60%, transparent)" }}
+              className="text-[11px] font-black uppercase tracking-[0.18em] relative py-2 transition-colors duration-300 cursor-pointer text-stone-600 hover:text-[#C5161D]
+                         after:absolute after:bottom-0 after:left-1/2 after:-translate-x-1/2 after:h-[2px] after:w-0
+                         hover:after:w-full after:bg-[#C5161D] after:transition-all after:duration-300"
             >
               {link.label}
             </a>
@@ -129,14 +108,12 @@ export default function Navbar({ onOpenCart }: NavbarProps) {
             type="button"
             id="cart-button-desktop"
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOpenCart(); }}
-            className={`relative flex items-center justify-center w-9 h-9 rounded-full hover:bg-stone-200/50 cursor-pointer transition-all duration-300 ${animateCart ? "animate-cart-pop" : ""}`}
-            style={{ color: "color-mix(in srgb, var(--title-color) 60%, transparent)" }}
+            className={`relative flex items-center justify-center w-10 h-10 rounded-2xl bg-stone-100 hover:bg-red-50 text-stone-700 hover:text-[#C5161D] cursor-pointer transition-all duration-300 ${animateCart ? "animate-cart-pop" : ""}`}
           >
             <ShoppingCart size={19} />
             {totalItems > 0 && (
               <span
-                className="absolute -top-0.5 -right-0.5 bg-primary text-white text-[9px] font-black w-[18px] h-[18px] rounded-full flex items-center justify-center border shadow-md"
-                style={{ borderColor: "var(--bg-color)" }}
+                className="absolute -top-1 -right-1 bg-[#C5161D] text-white text-[9.5px] font-black w-5 h-5 rounded-full flex items-center justify-center shadow-md animate-scale-up"
               >
                 {totalItems}
               </span>
@@ -145,26 +122,24 @@ export default function Navbar({ onOpenCart }: NavbarProps) {
 
           <button
             onClick={() => setOpen(!open)}
-            className="md:hidden p-2 hover:opacity-80 transition-colors duration-300 cursor-pointer"
-            style={{ color: "var(--title-color)" }}
+            className="md:hidden p-2 text-stone-700 hover:text-[#C5161D] transition-colors cursor-pointer"
           >
-            {open ? <X size={20} /> : <Menu size={20} />}
+            {open ? <X size={22} /> : <Menu size={22} />}
           </button>
         </div>
       </div>
 
       {/* ── Mobile menu ── */}
       <div
-        className="md:hidden overflow-hidden transition-all duration-300 ease-in-out border-t border-stone-200/50"
+        className="md:hidden overflow-hidden transition-all duration-300 ease-in-out border-t border-stone-200/60 bg-white"
         style={{
           maxHeight: open ? "16rem" : "0",
           opacity: open ? "1" : "0",
           paddingTop: open ? "1rem" : "0",
           paddingBottom: open ? "1rem" : "0",
-          backgroundColor: "var(--bg-color)",
         }}
       >
-        <nav className="flex flex-col px-6 gap-5">
+        <nav className="flex flex-col px-6 gap-4">
           {[
             { href: "#cardapio", label: "Cardápio" },
             { href: "#contato", label: "Contato" },
@@ -177,8 +152,7 @@ export default function Navbar({ onOpenCart }: NavbarProps) {
                 setOpen(false);
                 handleNavClick(e, link.href);
               }}
-              className="text-[11px] font-bold uppercase tracking-[0.18em] hover:opacity-80 py-1 transition-all duration-200 cursor-pointer"
-              style={{ color: "color-mix(in srgb, var(--title-color) 60%, transparent)" }}
+              className="text-[12px] font-black uppercase tracking-[0.18em] text-stone-700 hover:text-[#C5161D] py-1 transition-all duration-200 cursor-pointer"
             >
               {link.label}
             </a>
@@ -188,10 +162,10 @@ export default function Navbar({ onOpenCart }: NavbarProps) {
             type="button"
             id="cart-button-mobile"
             onClick={() => { onOpenCart(); setOpen(false); }}
-            className="flex items-center justify-center gap-2 py-2.5 rounded-xl border border-stone-200 bg-stone-100 text-stone-700 font-bold hover:bg-stone-200 transition-all duration-200 text-[11px] tracking-wider cursor-pointer"
+            className="flex items-center justify-center gap-2 py-3 rounded-2xl bg-[#C5161D] text-white font-black hover:bg-[#9B1015] transition-all text-xs tracking-wider cursor-pointer shadow-sm shadow-red-900/20"
           >
-            <ShoppingCart size={15} />
-            {totalItems} item(ns) no carrinho
+            <ShoppingCart size={16} />
+            <span>{totalItems} item(ns) no carrinho</span>
           </button>
         </nav>
       </div>

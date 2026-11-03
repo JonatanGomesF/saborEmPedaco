@@ -1,37 +1,34 @@
 import { useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
-import { supabase } from "../services/supabase";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard,
   ShoppingBag,
-  Users,
+  TrendingUp,
   Tag,
-  Package,
+  Palette,
   LogOut,
   Menu,
   X,
+  Users,
   MapPin,
+  UtensilsCrossed,
   Printer,
-  Utensils,
-  Palette,
 } from "lucide-react";
-
-type Props = { children: React.ReactNode };
+import { supabase } from "../services/supabase";
 
 const navItems = [
-  { to: "/admin",           label: "Dashboard",  Icon: LayoutDashboard },
-  { to: "/admin/pedidos",   label: "Pedidos",     Icon: ShoppingBag     },
-  { to: "/admin/cardapio",  label: "Cardapio",    Icon: Utensils        },
-  { to: "/admin/clientes",  label: "Clientes",    Icon: Users           },
-  { to: "/admin/promocoes", label: "Promoções",   Icon: Tag             },
-  { to: "/admin/estoque",   label: "Estoque",     Icon: Package         },
-  { to: "/admin/localidade", label: "Localidade", Icon: MapPin          },
-  { to: "/admin/impressora", label: "Impressora", Icon: Printer         },
-  { to: "/admin/aparencia",  label: "Aparência",  Icon: Palette         },
+  { to: "/admin/pedidos", label: "Pedidos", Icon: ShoppingBag },
+  { to: "/admin/cardapio", label: "Cardápio & Itens", Icon: UtensilsCrossed },
+  { to: "/admin/promocoes", label: "Promoções", Icon: Tag },
+  { to: "/admin/localidade", label: "Taxas & Entregas", Icon: MapPin },
+  { to: "/admin/impressora", label: "Impressora Térmica", Icon: Printer },
+  { to: "/admin/aparencia", label: "Aparência & Tema", Icon: Palette },
+  { to: "/admin/clientes", label: "Clientes", Icon: Users },
+  { to: "/admin/dashboard", label: "Métricas", Icon: TrendingUp },
 ];
 
-export default function AdminLayout({ children }: Props) {
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const location = useLocation();
   const navigate = useNavigate();
 
   const logout = async () => {
@@ -43,13 +40,13 @@ export default function AdminLayout({ children }: Props) {
     <>
       {/* Logo */}
       <div className="flex items-center gap-3 px-6 py-5 border-b border-white/[0.06]">
-        <div className="w-10 h-10 rounded-xl bg-white p-0.5 flex items-center justify-center flex-shrink-0 shadow-md shadow-orange-950/30 border border-orange-500/30">
-          <img src="/logo.png" alt="Sabor da Praia" className="w-full h-full object-contain rounded-lg" />
+        <div className="w-10 h-10 rounded-full bg-white p-0.5 flex items-center justify-center flex-shrink-0 shadow-md border border-red-500/30">
+          <img src="/logo.png" alt="Bom Sabor restaurante" className="w-full h-full object-contain rounded-full" />
         </div>
         <div>
-          <span className="text-white font-black text-sm tracking-tight">Sabor</span>
-          <span className="text-[#FF7A00] font-black text-sm tracking-tight ml-1">da Praia</span>
-          <div className="text-[#FFB703] text-[9px] font-black tracking-[0.2em] uppercase leading-none mt-0.5">
+          <span className="text-[#C5161D] font-black text-sm tracking-tight">Bom Sabor</span>
+          <span className="text-[#008C45] font-black text-sm tracking-tight ml-1">restaurante</span>
+          <div className="text-amber-400 text-[9px] font-black tracking-[0.2em] uppercase leading-none mt-0.5">
             Painel Admin
           </div>
         </div>
@@ -58,75 +55,67 @@ export default function AdminLayout({ children }: Props) {
       {/* Navigation */}
       <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
         {navItems.map(({ to, label, Icon }) => (
-          <NavLink
+          <Link
             key={to}
             to={to}
-            end={to === "/admin"}
             onClick={() => setSidebarOpen(false)}
-            className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 group ${
-                isActive
-                  ? "bg-primary text-white shadow-lg shadow-orange-950/40"
-                  : "text-white/50 hover:text-white hover:bg-white/[0.07]"
-              }`
-            }
+            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer ${
+              location.pathname === to
+                ? "bg-[#C5161D] text-white shadow-lg shadow-red-950/50"
+                : "text-white/60 hover:text-white hover:bg-white/[0.06]"
+            }`}
           >
-            {({ isActive }) => (
-              <>
-                <Icon size={17} className={isActive ? "text-white" : "text-white/40 group-hover:text-white/70"} />
-                {label}
-              </>
-            )}
-          </NavLink>
+            <Icon size={16} />
+            <span>{label}</span>
+          </Link>
         ))}
       </nav>
 
-      {/* Logout */}
-      <div className="px-3 py-4 border-t border-white/[0.06]">
+      {/* Footer */}
+      <div className="p-3 border-t border-white/[0.06]">
         <button
           onClick={logout}
-          className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-semibold text-white/40 hover:text-red-400 hover:bg-red-500/10 transition-all duration-200 cursor-pointer"
+          className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-red-400/80 hover:text-red-400 hover:bg-red-500/10 transition-all duration-200 cursor-pointer"
         >
-          <LogOut size={17} />
-          Sair
+          <LogOut size={16} />
+          <span>Sair</span>
         </button>
       </div>
     </>
   );
 
   return (
-    <div className="min-h-screen bg-[#0f0f0f] flex font-sans-montserrat">
-
-      {/* ── Sidebar Desktop ── */}
-      <aside className="hidden md:flex flex-col w-56 bg-[#141414] border-r border-white/[0.05] flex-shrink-0 fixed top-0 left-0 h-full z-30">
+    <div className="min-h-screen bg-[#0e0e0e] text-white flex">
+      {/* Desktop Sidebar */}
+      <aside className="hidden md:flex flex-col w-60 bg-[#141414] border-r border-white/[0.05] flex-shrink-0 sticky top-0 h-screen">
         <NavContent />
       </aside>
 
-      {/* ── Mobile overlay ── */}
+      {/* Mobile Drawer */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/70 z-40 md:hidden backdrop-blur-sm"
+          className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 md:hidden animate-fade-in"
           onClick={() => setSidebarOpen(false)}
-        />
+        >
+          <div
+            className="w-64 bg-[#141414] h-full flex flex-col animate-slide-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-end p-3">
+              <button
+                onClick={() => setSidebarOpen(false)}
+                className="text-white/60 hover:text-white p-1 cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <NavContent />
+          </div>
+        </div>
       )}
 
-      {/* ── Sidebar Mobile ── */}
-      <aside
-        className={`fixed top-0 left-0 h-full w-56 bg-[#141414] border-r border-white/[0.05] z-50 flex flex-col transition-transform duration-300 md:hidden ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
-      >
-        <button
-          onClick={() => setSidebarOpen(false)}
-          className="absolute top-4 right-4 text-white/40 hover:text-white transition-colors cursor-pointer"
-        >
-          <X size={18} />
-        </button>
-        <NavContent />
-      </aside>
-
-      {/* ── Main content ── */}
-      <div className="flex-1 flex flex-col md:ml-56 min-h-screen">
+      {/* Main content area */}
+      <div className="flex-1 flex flex-col min-w-0">
 
         {/* Top bar mobile */}
         <header className="md:hidden flex items-center justify-between px-4 py-3 bg-[#141414] border-b border-white/[0.05] sticky top-0 z-20">
@@ -137,9 +126,9 @@ export default function AdminLayout({ children }: Props) {
             <Menu size={20} />
           </button>
           <div className="flex items-center gap-2">
-            <img src="/logo.png" alt="Sabor da Praia" className="w-7 h-7 object-contain rounded-md bg-white p-0.5" />
-            <span className="text-white font-black text-sm">Sabor</span>
-            <span className="text-[#FF7A00] font-black text-sm">da Praia</span>
+            <img src="/logo.png" alt="Bom Sabor restaurante" className="w-7 h-7 object-contain rounded-full bg-white p-0.5" />
+            <span className="text-[#C5161D] font-black text-sm">Bom Sabor</span>
+            <span className="text-[#008C45] font-black text-sm">restaurante</span>
           </div>
           <div className="w-5" />
         </header>

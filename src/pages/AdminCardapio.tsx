@@ -59,7 +59,7 @@ const emptyForm: ProductForm = {
   price: "",
   size: "",
   image: "",
-  categoryId: "yakissobas",
+  categoryId: "pizzas-salgadas",
   extras: [],
 };
 
@@ -228,7 +228,7 @@ export default function AdminCardapio() {
   const resetForm = () => {
     setForm({
       ...emptyForm,
-      categoryId: selectedCategory?.id ?? catalog.categories[0]?.id ?? "yakissobas",
+      categoryId: selectedCategory?.id ?? catalog.categories[0]?.id ?? "pizzas-salgadas",
     });
   };
 
@@ -919,7 +919,7 @@ export default function AdminCardapio() {
                 <input
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="Ex: Yakisoba de Camarão Gourmet"
+                  placeholder="Ex: Pizza Calabresa Especial"
                   className="w-full bg-white/[0.04] border border-white/[0.08] focus:border-primary rounded-xl px-4 py-3 text-white text-sm outline-none placeholder:text-white/20"
                 />
               </div>
@@ -1536,7 +1536,7 @@ export default function AdminCardapio() {
             </div>
 
             <p className="text-white/70 text-xs leading-relaxed">
-              Deseja redefinir todo o cardápio para os pratos e categorias originais do Sabor da Praia? Quaisquer novos
+              Deseja redefinir todo o cardápio para as pizzas e categorias originais do Bom Sabor restaurante? Quaisquer novos
               itens ou alterações feitas serão substituídos pelo catálogo padrão original.
             </p>
 

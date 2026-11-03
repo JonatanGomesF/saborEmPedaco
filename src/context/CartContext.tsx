@@ -8,7 +8,7 @@ import {
 import type { ReactNode } from "react";
 
 export type Product = {
-  id: number;
+  id: number | string;
   name: string;
   description: string;
   price: number;
@@ -16,7 +16,6 @@ export type Product = {
   image: string;
 
   quantity?: number;
-
   observation?: string;
 
   extras?: {
@@ -29,25 +28,19 @@ export type Product = {
   promotionalPrice?: number;
   promotionActive?: boolean;
 };
+
 export type CartItem = Product & {
   quantity: number;
 };
 
 type CartContextType = {
   cartItems: CartItem[];
-
-  addToCart: (product: Product) => void;
-
-  removeFromCart: (id: number) => void;
-
-  increaseQuantity: (id: number) => void;
-
-  decreaseQuantity: (id: number) => void;
-
+  addToCart: (product: any) => void;
+  removeFromCart: (id: number | string) => void;
+  increaseQuantity: (id: number | string) => void;
+  decreaseQuantity: (id: number | string) => void;
   clearCart: () => void;
-
   totalPrice: number;
-
   totalItems: number;
 };
 
@@ -57,24 +50,30 @@ type ProviderProps = {
   children: ReactNode;
 };
 
+const CART_STORAGE_KEY = "bomsabor-cart";
+
 export function CartProvider({ children }: ProviderProps) {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
 
   // Carrega do LocalStorage
   useEffect(() => {
-    const savedCart = localStorage.getItem("yakinhome-cart");
-
-    if (savedCart) {
-      setCartItems(JSON.parse(savedCart));
+    try {
+      const savedCart = localStorage.getItem(CART_STORAGE_KEY);
+      if (savedCart) {
+        setCartItems(JSON.parse(savedCart));
+      }
+    } catch {
+      // ignore
     }
   }, []);
 
   // Salva no LocalStorage
   useEffect(() => {
-    localStorage.setItem(
-      "yakinhome-cart",
-      JSON.stringify(cartItems)
-    );
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
+    } catch {
+      // ignore
+    }
   }, [cartItems]);
 
   const addToCart = (product: Product) => {
@@ -94,11 +93,9 @@ export function CartProvider({ children }: ProviderProps) {
         return currentItems.map((item) =>
           item === existingItem
             ? {
-              ...item,
-              quantity:
-                item.quantity +
-                (product.quantity || 1),
-            }
+                ...item,
+                quantity: item.quantity + (product.quantity || 1),
+              }
             : item
         );
       }
@@ -107,47 +104,44 @@ export function CartProvider({ children }: ProviderProps) {
         ...currentItems,
         {
           ...product,
-
           price:
-            product.promotionActive &&
-              product.promotionalPrice
+            product.promotionActive && product.promotionalPrice !== undefined
               ? product.promotionalPrice
               : product.price,
-
-          quantity:
-            product.quantity || 1,
+          quantity: product.quantity || 1,
         },
       ];
     });
   };
-  const removeFromCart = (id: number) => {
+
+  const removeFromCart = (id: number | string) => {
     setCartItems((currentItems) =>
-      currentItems.filter((item) => item.id !== id)
+      currentItems.filter((item) => String(item.id) !== String(id))
     );
   };
 
-  const increaseQuantity = (id: number) => {
+  const increaseQuantity = (id: number | string) => {
     setCartItems((currentItems) =>
       currentItems.map((item) =>
-        item.id === id
+        String(item.id) === String(id)
           ? {
-            ...item,
-            quantity: item.quantity + 1,
-          }
+              ...item,
+              quantity: item.quantity + 1,
+            }
           : item
       )
     );
   };
 
-  const decreaseQuantity = (id: number) => {
+  const decreaseQuantity = (id: number | string) => {
     setCartItems((currentItems) =>
       currentItems
         .map((item) =>
-          item.id === id
+          String(item.id) === String(id)
             ? {
-              ...item,
-              quantity: item.quantity - 1,
-            }
+                ...item,
+                quantity: item.quantity - 1,
+              }
             : item
         )
         .filter((item) => item.quantity > 0)
