@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useCart } from "../context/CartContext";
 import { supabase } from "../services/supabase";
-import { calculateDeliveryFee, getDefaultDeliverySettings, type DeliverySettings } from "../data/deliverySettings";
+import {
+  calculateDeliveryFee,
+  getDefaultDeliverySettings,
+  type DeliverySettings,
+} from "../data/deliverySettings";
 import { estimateDistanceKm } from "../lib/distance";
 import { X, CheckCircle, MessageSquare, MapPin } from "lucide-react";
 
@@ -9,6 +13,27 @@ type Props = {
   open: boolean;
   onOpenChange: (v: boolean) => void;
 };
+
+type GeoLocationData = {
+  latitude: number;
+  longitude: number;
+  accuracy: number;
+  url: string;
+};
+
+function loadSavedDeliverySettings(): DeliverySettings {
+  try {
+    const raw =
+      localStorage.getItem("bomsabor_delivery_settings") ||
+      localStorage.getItem("yakinhome_delivery_settings");
+    if (raw) {
+      return JSON.parse(raw) as DeliverySettings;
+    }
+  } catch {
+    // ignore
+  }
+  return getDefaultDeliverySettings();
+}
 
 export default function CheckoutDialog({ open, onOpenChange }: Props) {
   const { cartItems, clearCart, totalPrice } = useCart();
@@ -23,23 +48,79 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
   const [payment, setPayment] = useState("PIX");
   const [troco, setTroco] = useState("");
   const [phone, setPhone] = useState("");
-  
+
   const [isSending, setIsSending] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
-  const [settings, setSettings] = useState<DeliverySettings>(getDefaultDeliverySettings);
+  const [settings] = useState<DeliverySettings>(loadSavedDeliverySettings);
   const [cepLoading, setCepLoading] = useState(false);
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem("bomsabor_delivery_settings") || localStorage.getItem("yakinhome_delivery_settings");
-      if (raw) {
-        const parsed = JSON.parse(raw) as DeliverySettings;
-        setSettings(parsed);
-      }
-    } catch {
-      // ignore
+  const [geoData, setGeoData] = useState<GeoLocationData | null>(null);
+  const [geoLoading, setGeoLoading] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
+
+  const handleCaptureLocation = () => {
+    if (typeof window === "undefined" || !navigator.geolocation) {
+      setGeoError("Seu navegador não possui suporte a geolocalização.");
+      return;
     }
-  }, []);
+
+    setGeoData(null);
+    setGeoLoading(true);
+    setGeoError(null);
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const lat = position.coords.latitude;
+        const lng = position.coords.longitude;
+        const accuracy = position.coords.accuracy;
+
+        if (
+          typeof lat !== "number" ||
+          isNaN(lat) ||
+          lat < -90 ||
+          lat > 90 ||
+          typeof lng !== "number" ||
+          isNaN(lng) ||
+          lng < -180 ||
+          lng > 180
+        ) {
+          setGeoLoading(false);
+          setGeoError("Coordenadas GPS inválidas retornadas pelo navegador. Tente novamente.");
+          return;
+        }
+
+        const url = `https://www.google.com/maps?q=${lat},${lng}`;
+        setGeoData({
+          latitude: lat,
+          longitude: lng,
+          accuracy,
+          url,
+        });
+        setGeoLoading(false);
+        setGeoError(null);
+      },
+      (error) => {
+        setGeoLoading(false);
+        setGeoData(null);
+        if (error.code === error.PERMISSION_DENIED) {
+          setGeoError(
+            "Permissão de localização negada. Habilite o GPS no navegador caso deseje enviar o pin exato."
+          );
+        } else if (error.code === error.POSITION_UNAVAILABLE) {
+          setGeoError("GPS desativado ou sinal indisponível no dispositivo.");
+        } else if (error.code === error.TIMEOUT) {
+          setGeoError("Tempo limite esgotado ao buscar o sinal GPS.");
+        } else {
+          setGeoError("Não foi possível obter sua localização GPS.");
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0,
+      }
+    );
+  };
 
   const totalWithDelivery = useMemo(() => totalPrice + deliveryFee, [totalPrice, deliveryFee]);
 
@@ -50,7 +131,6 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
       return;
     }
 
-    // Resolve store address: prefer explicit storeAddress, otherwise try storeCep
     let storeAddr = settings.storeAddress || "";
     const cepRaw = (settings.storeCep ?? "").replace(/\D/g, "");
     if (!storeAddr && cepRaw.length === 8) {
@@ -66,7 +146,7 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
           storeAddr = `${parts.join(", ")} ${cepRaw}`.trim();
         }
       } catch {
-        // ignore and fallback to whatever storeAddr we have
+        // ignore
       }
     }
 
@@ -92,8 +172,15 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
     const shouldCalculate = cep.length === 8 && (street || district || number);
     if (!shouldCalculate) return;
 
-    const destinationAddress = `${street}${number ? ` ${number}` : ""}${district ? `, ${district}` : ""}${cep ? `, ${cep}` : ""}`.trim();
-    updateDeliveryFee(destinationAddress);
+    const destinationAddress = `${street}${number ? ` ${number}` : ""}${
+      district ? `, ${district}` : ""
+    }${cep ? `, ${cep}` : ""}`.trim();
+
+    const timer = window.setTimeout(() => {
+      updateDeliveryFee(destinationAddress);
+    }, 250);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.storeAddress, settings.storeCep, street, number, district, cep]);
 
   const handleCepChange = async (value: string) => {
@@ -126,7 +213,9 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
       setCepLoading(false);
     }
 
-    const destinationAddress = `${streetValue}${number ? ` ${number}` : ""}${districtValue ? `, ${districtValue}` : ""}${cleaned ? `, ${cleaned}` : ""}`.trim();
+    const destinationAddress = `${streetValue}${number ? ` ${number}` : ""}${
+      districtValue ? `, ${districtValue}` : ""
+    }${cleaned ? `, ${cleaned}` : ""}`.trim();
     await updateDeliveryFee(destinationAddress);
   };
 
@@ -142,18 +231,16 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
 
     // Save customer in Supabase
     try {
-      await supabase
-        .from("customers")
-        .insert([
-          {
-            name,
-            phone,
-            street,
-            number,
-            district,
-            last_order_value: totalPrice,
-          },
-        ]);
+      await supabase.from("customers").insert([
+        {
+          name,
+          phone,
+          street,
+          number,
+          district,
+          last_order_value: totalPrice,
+        },
+      ]);
     } catch (error) {
       console.error("Erro ao salvar cliente:", error);
     }
@@ -162,10 +249,42 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
     try {
       const trocoClean = troco ? troco.replace(/[^\d,.]/g, "").replace(",", ".") : "";
       const trocoNumber = payment === "Dinheiro" && trocoClean ? parseFloat(trocoClean) : null;
+      const baseNotes = cartItems.map((i) => i.observation).filter(Boolean).join(" | ");
 
-      await supabase
-        .from("orders")
-        .insert([
+      const primaryPayload: Record<string, unknown> = {
+        customer_name: name,
+        customer_phone: phone,
+        street,
+        number,
+        district: district || "",
+        items: cartItems,
+        total: totalWithDelivery,
+        payment_method: payment,
+        change_for: trocoNumber && !isNaN(trocoNumber) ? trocoNumber : null,
+        status: "pending",
+        notes: baseNotes,
+      };
+
+      if (geoData) {
+        primaryPayload.latitude = geoData.latitude;
+        primaryPayload.longitude = geoData.longitude;
+        primaryPayload.location_url = geoData.url;
+        primaryPayload.location_accuracy = geoData.accuracy;
+      }
+
+      const { error: insertErr } = await supabase.from("orders").insert([primaryPayload]);
+      if (insertErr) {
+        console.warn("Fallback ao salvar pedido sem colunas GPS:", insertErr);
+        const fallbackNotes = [
+          baseNotes,
+          geoData
+            ? `Localização GPS: ${geoData.url} (Precisão: ~${Math.round(geoData.accuracy)}m)`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" | ");
+
+        await supabase.from("orders").insert([
           {
             customer_name: name,
             customer_phone: phone,
@@ -177,15 +296,15 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
             payment_method: payment,
             change_for: trocoNumber && !isNaN(trocoNumber) ? trocoNumber : null,
             status: "pending",
-            notes: cartItems.map(i => i.observation).filter(Boolean).join(" | ") || ""
+            notes: fallbackNotes,
           },
         ]);
+      }
     } catch (error) {
       console.error("Erro ao salvar pedido:", error);
     }
 
     let msg = `*NOVO PEDIDO - BOM SABOR RESTAURANTE*\n\n`;
-
     msg += `*Nome:* ${name}\n`;
     msg += `*WhatsApp:* ${phone}\n`;
     msg += `*Endereço:* ${street}, ${number}`;
@@ -194,7 +313,18 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
       msg += ` - ${district}`;
     }
 
-    msg += `\n\n*Pedido:*\n`;
+    if (cep) {
+      msg += ` (CEP: ${cep})`;
+    }
+
+    if (geoData?.url) {
+      msg += `\n\n📍 *LOCALIZAÇÃO NO MAPS:*\n${geoData.url}\n`;
+      if (geoData.accuracy) {
+        msg += `🎯 *Precisão GPS:* aprox. ${Math.round(geoData.accuracy)}m\n`;
+      }
+    }
+
+    msg += `\n*Pedido:*\n`;
 
     cartItems.forEach((item) => {
       msg += `• ${item.quantity}x ${item.name}`;
@@ -209,12 +339,8 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
         msg += `🔥 PROMOÇÃO ATIVA\n`;
       }
 
-      if (
-        item.extras &&
-        item.extras.length > 0
-      ) {
+      if (item.extras && item.extras.length > 0) {
         msg += `  Adicionais:\n`;
-
         item.extras.forEach((extra) => {
           msg += `   + ${extra.name} (R$ ${extra.price.toFixed(2)})\n`;
         });
@@ -240,13 +366,11 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
     setIsSending(false);
     setIsSuccess(true);
 
-    // Play success screen for 2 seconds then redirect and close
     setTimeout(() => {
       window.open(url, "_blank");
       clearCart();
       setIsSuccess(false);
       onOpenChange(false);
-      // Reset fields
       setName("");
       setStreet("");
       setNumber("");
@@ -256,17 +380,22 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
       setDeliveryFee(0);
       setPhone("");
       setTroco("");
+      setGeoData(null);
+      setGeoError(null);
+      setGeoLoading(false);
     }, 2000);
   };
 
   return (
     <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[999] p-2 sm:p-4 backdrop-blur-sm animate-fade-in">
-      
       {isSuccess ? (
-        /* Order Success State Screen */
-        <div 
+        <div
           className="w-full max-w-md rounded-3xl p-8 shadow-2xl flex flex-col items-center justify-center text-center space-y-6 animate-scale-up"
-          style={{ background: "rgba(250,246,240,0.98)", border: "1px solid rgba(0,0,0,0.06)", backdropFilter: "blur(12px)" }}
+          style={{
+            background: "rgba(250,246,240,0.98)",
+            border: "1px solid rgba(0,0,0,0.06)",
+            backdropFilter: "blur(12px)",
+          }}
         >
           <div className="w-20 h-20 bg-green-500/10 border border-green-500/20 rounded-full flex items-center justify-center text-green-600 animate-bounce">
             <CheckCircle size={48} className="stroke-[2.5]" />
@@ -282,12 +411,14 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
           </div>
         </div>
       ) : (
-        /* Checkout Form State */
-        <div 
+        <div
           className="w-full max-w-xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl p-4 sm:p-5 space-y-3 relative shadow-2xl animate-scale-up"
-          style={{ background: "rgba(250,246,240,0.98)", border: "1px solid rgba(0,0,0,0.06)", backdropFilter: "blur(12px)" }}
+          style={{
+            background: "rgba(250,246,240,0.98)",
+            border: "1px solid rgba(0,0,0,0.06)",
+            backdropFilter: "blur(12px)",
+          }}
         >
-          {/* Close button */}
           <button
             onClick={() => onOpenChange(false)}
             className="absolute top-3 right-3 text-stone-400 hover:text-stone-800 transition-colors duration-200 cursor-pointer"
@@ -297,84 +428,186 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
 
           <div>
             <h2 className="text-xl font-black text-stone-900 tracking-tight">Finalizar Pedido</h2>
-            <p className="text-xs text-stone-500 font-semibold mt-1">Preencha os detalhes para entrega rápida</p>
+            <p className="text-xs text-stone-500 font-semibold mt-1">
+              Preencha os detalhes para entrega rápida em Itu - SP
+            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">Nome Completo *</label>
+              <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">
+                Nome Completo *
+              </label>
               <input
                 placeholder="Seu nome"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full bg-white border border-stone-200 focus:border-primary focus:ring-1 focus:ring-primary/30 rounded-xl p-3 text-stone-800 text-sm outline-none transition-all duration-300 placeholder:text-stone-300"
+                className="w-full bg-white border border-stone-200 focus:border-[#C5161D] focus:ring-1 focus:ring-[#C5161D]/30 rounded-xl p-3 text-stone-800 text-sm outline-none transition-all duration-300 placeholder:text-stone-300"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">WhatsApp *</label>
+              <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">
+                WhatsApp *
+              </label>
               <input
-                placeholder="Ex: (35) 99999-9999"
+                placeholder="Ex: (11) 99999-9999"
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="w-full bg-white border border-stone-200 focus:border-primary focus:ring-1 focus:ring-primary/30 rounded-xl p-3 text-stone-800 text-sm outline-none transition-all duration-300 placeholder:text-stone-300"
+                className="w-full bg-white border border-stone-200 focus:border-[#C5161D] focus:ring-1 focus:ring-[#C5161D]/30 rounded-xl p-3 text-stone-800 text-sm outline-none transition-all duration-300 placeholder:text-stone-300"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">CEP</label>
+              <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">
+                CEP
+              </label>
               <div className="relative">
                 <input
                   placeholder="Digite o CEP"
                   value={cep}
                   onChange={(e) => handleCepChange(e.target.value)}
-                  className="w-full bg-white border border-stone-200 focus:border-primary focus:ring-1 focus:ring-primary/30 rounded-xl p-3 pr-10 text-stone-800 text-sm outline-none transition-all duration-300 placeholder:text-stone-300"
+                  className="w-full bg-white border border-stone-200 focus:border-[#C5161D] focus:ring-1 focus:ring-[#C5161D]/30 rounded-xl p-3 pr-10 text-stone-800 text-sm outline-none transition-all duration-300 placeholder:text-stone-300"
                 />
                 {cepLoading && (
-                  <div className="absolute right-3 top-1/2 -translate-y-1/2 text-primary text-[10px] font-black uppercase">Buscando...</div>
+                  <div className="absolute right-3 top-1/2 -translate-y-1/2 text-[#C5161D] text-[10px] font-black uppercase">
+                    Buscando...
+                  </div>
                 )}
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">Endereço de Entrega *</label>
+              <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">
+                Endereço de Entrega *
+              </label>
               <input
                 placeholder="Nome da Rua / Avenida"
                 value={street}
                 onChange={(e) => setStreet(e.target.value)}
-                className="w-full bg-white border border-stone-200 focus:border-primary focus:ring-1 focus:ring-primary/30 rounded-xl p-3 text-stone-800 text-sm outline-none transition-all duration-300 placeholder:text-stone-300"
+                className="w-full bg-white border border-stone-200 focus:border-[#C5161D] focus:ring-1 focus:ring-[#C5161D]/30 rounded-xl p-3 text-stone-800 text-sm outline-none transition-all duration-300 placeholder:text-stone-300"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:col-span-2">
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">Número *</label>
+                <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">
+                  Número *
+                </label>
                 <input
                   placeholder="Nº"
                   value={number}
                   onChange={(e) => setNumber(e.target.value)}
-                  className="w-full bg-white border border-stone-200 focus:border-primary focus:ring-1 focus:ring-primary/30 rounded-xl p-3 text-stone-800 text-sm outline-none transition-all duration-300 placeholder:text-stone-300"
+                  className="w-full bg-white border border-stone-200 focus:border-[#C5161D] focus:ring-1 focus:ring-[#C5161D]/30 rounded-xl p-3 text-stone-800 text-sm outline-none transition-all duration-300 placeholder:text-stone-300"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">Bairro</label>
+                <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">
+                  Bairro
+                </label>
                 <input
                   placeholder="Seu bairro"
                   value={district}
                   onChange={(e) => setDistrict(e.target.value)}
-                  className="w-full bg-white border border-stone-200 focus:border-primary focus:ring-1 focus:ring-primary/30 rounded-xl p-3 text-stone-800 text-sm outline-none transition-all duration-300 placeholder:text-stone-300"
+                  className="w-full bg-white border border-stone-200 focus:border-[#C5161D] focus:ring-1 focus:ring-[#C5161D]/30 rounded-xl p-3 text-stone-800 text-sm outline-none transition-all duration-300 placeholder:text-stone-300"
                 />
               </div>
             </div>
 
+            {/* ── LOCALIZAÇÃO GPS NO MAPS ── */}
+            <div
+              className="sm:col-span-2 space-y-2 rounded-xl p-3 sm:p-3.5 border transition-all duration-300 bg-white"
+              style={{
+                borderColor: geoData
+                  ? "rgba(34, 197, 94, 0.5)"
+                  : geoError
+                  ? "rgba(239, 68, 68, 0.4)"
+                  : "rgba(197, 22, 29, 0.25)",
+              }}
+            >
+              <div className="flex items-center justify-between">
+                <label className="text-[10px] font-black text-stone-700 uppercase tracking-widest flex items-center gap-1.5">
+                  <span className="text-[#C5161D] text-xs">📍</span>
+                  <span>LOCALIZAÇÃO NO MAPS</span>
+                </label>
+                {geoData ? (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full">
+                    <CheckCircle size={11} className="text-green-600" />
+                    GPS Confirmado (~{Math.round(geoData.accuracy)}m)
+                  </span>
+                ) : (
+                  <span className="text-[9px] font-black uppercase text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                    Agiliza a entrega
+                  </span>
+                )}
+              </div>
+
+              {!geoData ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleCaptureLocation}
+                    disabled={geoLoading}
+                    className="w-full bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 active:scale-[0.99] text-white py-2.5 px-4 rounded-xl font-black text-xs sm:text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  >
+                    {geoLoading ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        <span>Obtendo localização GPS...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-base">📍</span>
+                        <span className="tracking-wide">COMPARTILHAR MINHA LOCALIZAÇÃO</span>
+                      </>
+                    )}
+                  </button>
+                  <p className="text-[11px] text-stone-500 font-medium">
+                    Gera um QR Code no cupom do motoboy para chegar mais rápido até você.
+                  </p>
+                </>
+              ) : (
+                <div className="space-y-1.5 pt-0.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-green-700 font-bold flex items-center gap-1">
+                      <CheckCircle size={13} className="text-green-600" />
+                      Localização capturada com sucesso!
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCaptureLocation}
+                      disabled={geoLoading}
+                      className="text-[10px] text-stone-500 hover:text-stone-800 underline font-bold cursor-pointer"
+                    >
+                      Atualizar
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    readOnly
+                    value={geoData.url}
+                    className="w-full bg-stone-50 border border-green-300 text-stone-700 text-xs rounded-lg p-2 font-mono select-all outline-none"
+                  />
+                </div>
+              )}
+
+              {geoError && (
+                <div className="p-2.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-semibold">
+                  {geoError}
+                </div>
+              )}
+            </div>
+
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">Método de Pagamento</label>
+              <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">
+                Método de Pagamento
+              </label>
               <select
                 value={payment}
                 onChange={(e) => setPayment(e.target.value)}
-                className="w-full bg-white border border-stone-200 focus:border-primary focus:ring-1 focus:ring-primary/30 rounded-xl p-3 text-stone-850 text-sm outline-none transition-all duration-300 font-semibold cursor-pointer"
+                className="w-full bg-white border border-stone-200 focus:border-[#C5161D] focus:ring-1 focus:ring-[#C5161D]/30 rounded-xl p-3 text-stone-800 text-sm outline-none transition-all duration-300 font-semibold cursor-pointer"
               >
                 <option value="PIX">PIX</option>
                 <option value="Crédito">Cartão de Crédito</option>
@@ -385,12 +618,14 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
 
             {payment === "Dinheiro" && (
               <div className="space-y-1.5 animate-scale-up">
-                <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">Troco para quanto?</label>
+                <label className="text-[10px] font-bold text-stone-500 uppercase tracking-widest">
+                  Troco para quanto?
+                </label>
                 <input
                   placeholder="Ex: R$ 100,00"
                   value={troco}
                   onChange={(e) => setTroco(e.target.value)}
-                  className="w-full bg-white border border-stone-200 focus:border-primary focus:ring-1 focus:ring-primary/30 rounded-xl p-3 text-stone-800 text-sm outline-none transition-all duration-300 placeholder:text-stone-300"
+                  className="w-full bg-white border border-stone-200 focus:border-[#C5161D] focus:ring-1 focus:ring-[#C5161D]/30 rounded-xl p-3 text-stone-800 text-sm outline-none transition-all duration-300 placeholder:text-stone-300"
                 />
               </div>
             )}
@@ -406,21 +641,25 @@ export default function CheckoutDialog({ open, onOpenChange }: Props) {
               <span>{deliveryFee > 0 ? `R$ ${deliveryFee.toFixed(2)}` : "Grátis"}</span>
             </div>
             {distanceKm !== null && (
-              <div className="flex items-center gap-2 text-[10px] text-primary font-semibold">
+              <div className="flex items-center gap-2 text-[10px] text-[#C5161D] font-semibold">
                 <MapPin size={12} />
                 <span>Distância estimada: {distanceKm.toFixed(1)} km</span>
               </div>
             )}
             <div className="flex items-center justify-between pt-2 border-t border-stone-200/60">
-              <span className="text-[10px] font-black text-stone-500 uppercase tracking-widest">Total do Pedido</span>
-              <span className="text-lg font-black text-primary">R$ {totalWithDelivery.toFixed(2)}</span>
+              <span className="text-[10px] font-black text-stone-500 uppercase tracking-widest">
+                Total do Pedido
+              </span>
+              <span className="text-lg font-black text-[#C5161D]">
+                R$ {totalWithDelivery.toFixed(2)}
+              </span>
             </div>
           </div>
 
           <button
             onClick={send}
             disabled={isSending}
-            className="w-full bg-primary hover:bg-primary-hover disabled:opacity-50 text-white py-3.5 rounded-xl font-black transition-all duration-300 shadow-lg shadow-orange-500/25 hover:shadow-orange-500/35 flex items-center justify-center gap-2 cursor-pointer text-sm font-sans active:scale-98"
+            className="w-full bg-[#C5161D] hover:bg-[#9B1015] disabled:opacity-50 text-white py-3.5 rounded-xl font-black transition-all duration-300 shadow-lg shadow-red-500/25 flex items-center justify-center gap-2 cursor-pointer text-sm font-sans active:scale-98"
           >
             <MessageSquare size={16} />
             <span>{isSending ? "Processando..." : "Enviar pedido no WhatsApp"}</span>
