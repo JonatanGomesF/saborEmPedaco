@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import type { Product, ProductExtra } from "../data/products";
+import type { Product as CartProduct } from "../context/CartContext";
 import { getDefaultExtrasForProduct } from "../data/extras";
 import { X, Plus, Minus, Check, ChevronRight, Pizza, Search, Sparkles } from "lucide-react";
 
@@ -9,10 +10,21 @@ type Props = {
   allPizzas?: Product[];
   initialHalfAndHalf?: boolean;
   onClose: () => void;
-  onAddToCart: (product: any) => void;
+  onAddToCart: (product: CartProduct) => void;
 };
 
 type PizzaSize = "media" | "grande" | "familia";
+
+function getPizzaSizePrice(pizza: Product, size: PizzaSize): number {
+  if (pizza.pizzaPrices && typeof pizza.pizzaPrices[size] === "number") {
+    return pizza.pizzaPrices[size];
+  }
+  return pizza.promotionalPrice ?? pizza.price;
+}
+
+function calculateHalfAndHalfPrice(price1: number, price2: number): number {
+  return Math.round(((price1 + price2) / 2) * 100) / 100;
+}
 
 export default function ProductModal({
   open,
@@ -22,6 +34,35 @@ export default function ProductModal({
   onClose,
   onAddToCart,
 }: Props) {
+  if (!open || !product) return null;
+
+  return (
+    <ProductModalContent
+      key={`${product.id}-${initialHalfAndHalf}`}
+      product={product}
+      allPizzas={allPizzas}
+      initialHalfAndHalf={initialHalfAndHalf}
+      onClose={onClose}
+      onAddToCart={onAddToCart}
+    />
+  );
+}
+
+type ContentProps = {
+  product: Product;
+  allPizzas: Product[];
+  initialHalfAndHalf: boolean;
+  onClose: () => void;
+  onAddToCart: (product: CartProduct) => void;
+};
+
+function ProductModalContent({
+  product,
+  allPizzas,
+  initialHalfAndHalf,
+  onClose,
+  onAddToCart,
+}: ContentProps) {
   const [quantity, setQuantity] = useState(1);
   const [observation, setObservation] = useState("");
   const [selectedExtras, setSelectedExtras] = useState<(string | number)[]>([]);
@@ -29,33 +70,39 @@ export default function ProductModal({
 
   // Estados específicos de Pizza
   const [pizzaSize, setPizzaSize] = useState<PizzaSize>("grande");
-  const [isHalfAndHalf, setIsHalfAndHalf] = useState(false);
-  const [secondFlavor, setSecondFlavor] = useState<Product | null>(null);
+  const [isHalfAndHalf, setIsHalfAndHalf] = useState(initialHalfAndHalf);
+  const [secondFlavor, setSecondFlavor] = useState<Product | null>(() => {
+    if (initialHalfAndHalf && allPizzas.length > 0) {
+      return allPizzas.find((p) => p.id !== product.id) ?? null;
+    }
+    return null;
+  });
   const [secondFlavorSearch, setSecondFlavorSearch] = useState("");
-  const [selectedCrust, setSelectedCrust] = useState<"nenhuma" | "catupiry" | "cheddar" | "catupiry-original">("nenhuma");
+  const [selectedCrust, setSelectedCrust] = useState<
+    "nenhuma" | "catupiry" | "cheddar" | "catupiry-original"
+  >("nenhuma");
 
   const isPizza = Boolean(
-    product?.isPizza ||
-    product?.pizzaPrices ||
-    product?.categoryId?.includes("pizza") ||
-    product?.categoryId === "promocoes"
+    product.isPizza ||
+      product.pizzaPrices ||
+      product.categoryId?.includes("pizza") ||
+      product.categoryId === "promocoes"
   );
 
   const availableSecondFlavors = useMemo(() => {
     if (!isPizza) return [];
     const search = secondFlavorSearch.toLowerCase().trim();
     return allPizzas.filter((p) => {
-      if (product && p.id === product.id) return false;
+      if (p.id === product.id) return false;
       if (!search) return true;
       return (
         p.name.toLowerCase().includes(search) ||
         p.description.toLowerCase().includes(search)
       );
     });
-  }, [allPizzas, product, isPizza, secondFlavorSearch]);
+  }, [allPizzas, product.id, isPizza, secondFlavorSearch]);
 
   const productExtras: ProductExtra[] = useMemo(() => {
-    if (!product) return [];
     if (product.extras !== undefined) {
       return product.extras.filter((e) => e.available !== false);
     }
@@ -63,29 +110,9 @@ export default function ProductModal({
   }, [product]);
 
   useEffect(() => {
-    if (open && product) {
-      setQuantity(1);
-      setObservation("");
-      setSelectedExtras([]);
-      setPizzaSize("grande");
-      setIsHalfAndHalf(initialHalfAndHalf);
-      setSecondFlavor(null);
-      setSecondFlavorSearch("");
-      setSelectedCrust("nenhuma");
-
-      // Auto-selecionar o 1º sabor da lista como segundo sabor caso comece em meio a meio
-      if (initialHalfAndHalf && allPizzas.length > 0) {
-        const other = allPizzas.find((p) => p.id !== product.id);
-        if (other) setSecondFlavor(other);
-      }
-
-      requestAnimationFrame(() => setVisible(true));
-    } else {
-      setVisible(false);
-    }
-  }, [open, product, initialHalfAndHalf, allPizzas]);
-
-  if (!open || !product) return null;
+    const rafId = requestAnimationFrame(() => setVisible(true));
+    return () => cancelAnimationFrame(rafId);
+  }, []);
 
   function toggleExtra(id: string | number) {
     setSelectedExtras((prev) =>
@@ -97,25 +124,16 @@ export default function ProductModal({
 
   // Cálculo de Preço Base
   let basePrice = product.promotionalPrice ?? product.price;
-
   let flavor1Price = basePrice;
   let flavor2Price = basePrice;
 
   if (isPizza) {
-    if (product.pizzaPrices) {
-      flavor1Price = product.pizzaPrices[pizzaSize] ?? product.price;
-    } else {
-      flavor1Price = product.promotionalPrice ?? product.price;
-    }
+    flavor1Price = getPizzaSizePrice(product, pizzaSize);
 
     if (isHalfAndHalf && secondFlavor) {
-      if (secondFlavor.pizzaPrices) {
-        flavor2Price = secondFlavor.pizzaPrices[pizzaSize] ?? secondFlavor.price;
-      } else {
-        flavor2Price = secondFlavor.promotionalPrice ?? secondFlavor.price;
-      }
-      // Regra padrão de pizzarias no Brasil: Preço calculado pela metade de maior valor
-      basePrice = Math.max(flavor1Price, flavor2Price);
+      flavor2Price = getPizzaSizePrice(secondFlavor, pizzaSize);
+      // Regra: soma os dois valores e divide por 2 para todos os tamanhos
+      basePrice = calculateHalfAndHalfPrice(flavor1Price, flavor2Price);
     } else {
       basePrice = flavor1Price;
     }
@@ -197,15 +215,19 @@ export default function ProductModal({
 
     onAddToCart({
       ...product,
-      id: isPizza && isHalfAndHalf && secondFlavor
-        ? `meio-${product.id}-${secondFlavor.id}-${pizzaSize}-${Date.now()}`
-        : `${product.id}-${pizzaSize}`,
+      id:
+        isPizza && isHalfAndHalf && secondFlavor
+          ? `meio-${product.id}-${secondFlavor.id}-${pizzaSize}-${Date.now()}`
+          : isPizza
+          ? `${product.id}-${pizzaSize}`
+          : product.id,
       name: finalItemName,
       size: isPizza ? sizeLabels[pizzaSize] : product.size,
       quantity,
       observation: observationParts.join(" • "),
       extras: chosenExtras,
       price: finalUnitPrice,
+      promotionalPrice: undefined,
     });
 
     handleClose();
@@ -265,7 +287,6 @@ export default function ProductModal({
 
         {/* ── Conteúdo Rolável ── */}
         <div className="flex-1 overflow-y-auto divide-y divide-stone-100">
-
           {/* Cabeçalho do Produto */}
           <div className="px-6 py-4 bg-white">
             <div className="flex items-start justify-between gap-3">
@@ -279,7 +300,7 @@ export default function ProductModal({
               </div>
 
               <div className="text-right flex-shrink-0 pt-0.5">
-                {product.promotionActive ? (
+                {product.promotionActive && basePrice < product.price ? (
                   <>
                     <p className="text-xs text-stone-400 line-through">
                       R$ {product.price.toFixed(2)}
@@ -311,7 +332,6 @@ export default function ProductModal({
           {/* ── SEÇÃO EXCLUSIVA DE PIZZA: TAMANHOS & MEIO A MEIO ── */}
           {isPizza && (
             <div className="px-6 py-4 bg-stone-50/50 space-y-4">
-              
               {/* 1. SELETOR DE TAMANHO (MÉDIA, GRANDE, FAMÍLIA) */}
               <div>
                 <div className="flex items-center justify-between mb-2">
@@ -324,12 +344,20 @@ export default function ProductModal({
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
-                      { key: "media", label: "Média", fatias: "6 fatias • 30cm", price: product.pizzaPrices?.media ?? 47.9 },
-                      { key: "grande", label: "Grande", fatias: "8 fatias • 35cm", price: product.pizzaPrices?.grande ?? (product.promotionalPrice ?? product.price) },
-                      { key: "familia", label: "Família", fatias: "12 fatias • 45cm", price: product.pizzaPrices?.familia ?? 89.9 },
+                      { key: "media", label: "Média", fatias: "6 fatias • 30cm" },
+                      { key: "grande", label: "Grande", fatias: "8 fatias • 35cm" },
+                      { key: "familia", label: "Família", fatias: "12 fatias • 45cm" },
                     ] as const
                   ).map((sizeOpt) => {
                     const isSelected = pizzaSize === sizeOpt.key;
+                    const optFlavor1Price = getPizzaSizePrice(product, sizeOpt.key);
+                    const optPrice =
+                      isHalfAndHalf && secondFlavor
+                        ? calculateHalfAndHalfPrice(
+                            optFlavor1Price,
+                            getPizzaSizePrice(secondFlavor, sizeOpt.key)
+                          )
+                        : optFlavor1Price;
                     return (
                       <button
                         key={sizeOpt.key}
@@ -347,7 +375,11 @@ export default function ProductModal({
                           </div>
                         )}
                         <div>
-                          <p className={`font-black text-sm ${isSelected ? "text-[#C5161D]" : "text-stone-800"}`}>
+                          <p
+                            className={`font-black text-sm ${
+                              isSelected ? "text-[#C5161D]" : "text-stone-800"
+                            }`}
+                          >
                             {sizeOpt.label}
                           </p>
                           <p className="text-[10px] text-stone-400 mt-0.5 leading-tight">
@@ -355,7 +387,7 @@ export default function ProductModal({
                           </p>
                         </div>
                         <p className="text-xs font-black text-stone-900 mt-2">
-                          R$ {sizeOpt.price.toFixed(2)}
+                          R$ {optPrice.toFixed(2)}
                         </p>
                       </button>
                     );
@@ -428,7 +460,10 @@ export default function ProductModal({
 
                     {/* Barra de busca de sabores */}
                     <div className="relative">
-                      <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
+                      <Search
+                        size={14}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"
+                      />
                       <input
                         type="text"
                         value={secondFlavorSearch}
@@ -456,7 +491,11 @@ export default function ProductModal({
                       ) : (
                         availableSecondFlavors.map((flavor) => {
                           const isSelected = secondFlavor?.id === flavor.id;
-                          const flavorPrice = flavor.pizzaPrices?.[pizzaSize] ?? flavor.price;
+                          const flavorPrice = getPizzaSizePrice(flavor, pizzaSize);
+                          const combinedHalfPrice = calculateHalfAndHalfPrice(
+                            flavor1Price,
+                            flavorPrice
+                          );
                           return (
                             <button
                               key={flavor.id}
@@ -469,9 +508,7 @@ export default function ProductModal({
                               }`}
                             >
                               <div className="min-w-0 flex-1">
-                                <p className="text-xs leading-snug truncate">
-                                  {flavor.name}
-                                </p>
+                                <p className="text-xs leading-snug truncate">{flavor.name}</p>
                                 <p className="text-[10px] text-stone-400 truncate mt-0.5">
                                   {flavor.description}
                                 </p>
@@ -479,6 +516,9 @@ export default function ProductModal({
                               <div className="text-right flex-shrink-0">
                                 <span className="text-[11px] font-black text-stone-800 block">
                                   R$ {flavorPrice.toFixed(2)}
+                                </span>
+                                <span className="text-[9.5px] font-bold text-stone-500 block">
+                                  Total: R$ {combinedHalfPrice.toFixed(2)}
                                 </span>
                                 {isSelected && (
                                   <span className="text-[9px] font-black text-[#C5161D] uppercase">
@@ -497,10 +537,17 @@ export default function ProductModal({
                       <div className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200/60 text-[11px] text-amber-900 leading-relaxed flex items-start gap-2">
                         <span className="text-base leading-none">💡</span>
                         <div>
-                          <p className="font-bold">Regra de Meio a Meio:</p>
+                          <p className="font-bold">
+                            Cálculo Meio a Meio (
+                            {pizzaSize === "media"
+                              ? "Média"
+                              : pizzaSize === "grande"
+                              ? "Grande"
+                              : "Família"}
+                            ):
+                          </p>
                           <p className="text-[10.5px] text-amber-800">
-                            1/2 {product.name} (R$ {flavor1Price.toFixed(2)}) + 1/2 {secondFlavor.name} (R$ {flavor2Price.toFixed(2)}).
-                            O valor cobrado é pelo sabor de maior valor:{" "}
+                            (R$ {flavor1Price.toFixed(2)} + R$ {flavor2Price.toFixed(2)}) ÷ 2 ={" "}
                             <strong className="text-stone-900">R$ {basePrice.toFixed(2)}</strong>.
                           </p>
                         </div>
@@ -553,7 +600,11 @@ export default function ProductModal({
                         }`}
                       >
                         <div className="flex items-center justify-between">
-                          <span className={`text-xs font-black ${isSelected ? "text-[#008C45]" : "text-stone-800"}`}>
+                          <span
+                            className={`text-xs font-black ${
+                              isSelected ? "text-[#008C45]" : "text-stone-800"
+                            }`}
+                          >
                             {crustOpt.label}
                           </span>
                           {isSelected && (
@@ -563,14 +614,15 @@ export default function ProductModal({
                           )}
                         </div>
                         <span className="text-[11px] font-bold text-stone-500 mt-1">
-                          {crustOpt.price > 0 ? `+ R$ ${crustOpt.price.toFixed(2)}` : "Sem custo extra"}
+                          {crustOpt.price > 0
+                            ? `+ R$ ${crustOpt.price.toFixed(2)}`
+                            : "Sem custo extra"}
                         </span>
                       </button>
                     );
                   })}
                 </div>
               </div>
-
             </div>
           )}
 
@@ -614,7 +666,9 @@ export default function ProductModal({
                             Number(extra.price) > 0 ? "text-green-700" : "text-stone-400"
                           }`}
                         >
-                          {Number(extra.price) > 0 ? `+ R$ ${Number(extra.price).toFixed(2)}` : "Grátis"}
+                          {Number(extra.price) > 0
+                            ? `+ R$ ${Number(extra.price).toFixed(2)}`
+                            : "Grátis"}
                         </span>
                       </label>
                     );
@@ -681,7 +735,10 @@ export default function ProductModal({
               <span className="flex items-center gap-1.5">
                 <span className="opacity-60 text-xs">•</span>
                 <span>R$ {finalPrice.toFixed(2)}</span>
-                <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
+                <ChevronRight
+                  size={14}
+                  className="group-hover:translate-x-0.5 transition-transform"
+                />
               </span>
             )}
           </button>

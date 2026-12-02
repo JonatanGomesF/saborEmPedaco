@@ -36,12 +36,18 @@ export default function Home() {
       const category = catalog.categories.find((c) => c.id === product.categoryId);
       const categoryAvailable = category?.available !== false;
       const productAvailable = product.available !== false && availability[product.id] !== false;
+      const promotion = promotions.find((p) => p.product_id === product.id && p.active);
+      const hasDbPromo = !!promotion;
       return {
         ...product,
         available: categoryAvailable && productAvailable,
+        promotionActive: hasDbPromo || Boolean(product.promotionActive),
+        promotionalPrice: hasDbPromo
+          ? product.price - promotion.discount
+          : product.promotionalPrice,
       };
     });
-  }, [catalog.products, catalog.categories, availability]);
+  }, [catalog.products, catalog.categories, availability, promotions]);
 
   const allPizzas = useMemo(() => {
     return availableProducts.filter(
@@ -62,8 +68,12 @@ export default function Home() {
       setCatalog(latest);
     });
 
-    fetchMenuCatalog().then((latest) => setCatalog(latest));
-    fetchProductAvailability().then(setAvailability);
+    fetchMenuCatalog().then((latest) => {
+      setCatalog((prev) => (JSON.stringify(prev) !== JSON.stringify(latest) ? latest : prev));
+    });
+    fetchProductAvailability().then((latest) => {
+      setAvailability((prev) => (JSON.stringify(prev) !== JSON.stringify(latest) ? latest : prev));
+    });
 
     const heartbeat = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
@@ -75,13 +85,24 @@ export default function Home() {
           return prev;
         });
       });
-      fetchProductAvailability().then(setAvailability);
+      fetchProductAvailability().then((latest) => {
+        setAvailability((prev) => {
+          if (JSON.stringify(prev) !== JSON.stringify(latest)) {
+            return latest;
+          }
+          return prev;
+        });
+      });
     }, 3500);
 
     const handleFocusSync = () => {
       if (typeof document !== "undefined" && !document.hidden) {
-        fetchMenuCatalog().then((latest) => setCatalog(latest));
-        fetchProductAvailability().then(setAvailability);
+        fetchMenuCatalog().then((latest) => {
+          setCatalog((prev) => (JSON.stringify(prev) !== JSON.stringify(latest) ? latest : prev));
+        });
+        fetchProductAvailability().then((latest) => {
+          setAvailability((prev) => (JSON.stringify(prev) !== JSON.stringify(latest) ? latest : prev));
+        });
       }
     };
 
@@ -251,30 +272,18 @@ export default function Home() {
                   </div>
 
                   <div className="grid gap-4 grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                    {categoryProducts.map((product) => {
-                      const promotion = promotions.find(
-                        (p) => p.product_id === product.id && p.active
-                      );
-
-                      return (
-                        <ProductCard
-                          key={product.id}
-                          product={{
-                            ...product,
-                            promotionActive: !!promotion,
-                            promotionalPrice: promotion
-                              ? product.price - promotion.discount
-                              : undefined,
-                          }}
-                          onAddToCart={addToCart}
-                          onOpenProduct={(prod) => {
-                            setSelectedProduct(prod);
-                            setIsHalfAndHalfMode(false);
-                            setModalOpen(true);
-                          }}
-                        />
-                      );
-                    })}
+                    {categoryProducts.map((product) => (
+                      <ProductCard
+                        key={product.id}
+                        product={product}
+                        onAddToCart={addToCart}
+                        onOpenProduct={(prod) => {
+                          setSelectedProduct(prod);
+                          setIsHalfAndHalfMode(false);
+                          setModalOpen(true);
+                        }}
+                      />
+                    ))}
                   </div>
                 </div>
               );
